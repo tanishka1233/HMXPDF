@@ -25,29 +25,44 @@ enum class OfficeEngineConnectivity { UNKNOWN, NONE, UNVALIDATED, VALIDATED }
 object OfficeEngineStateMapper {
 
     /**
-     * Disk space the install needs beyond the remaining download: the uncompressed engine
-     * tree (staging) is written while the compressed archive is still on disk. The true
-     * extracted size is not pinned in [OfficeEngineManifest]; LibreOffice's tree is on the
-     * order of 150 MB, so this is a conservative cap for tree + slack.
-     * ponytail: measure the extracted size of a completed install and shrink this constant
-     * when a real number is known.
+     * Actual extracted engine tree for the pinned arm64 bundle, measured with `xz -dc | tar -x`
+     * (1,773 files, 237,430,557 bytes). The previous 256 MiB guess was close but not a verified
+     * number; keeping the measurement in the budget means the visible preflight cannot pass and
+     * then discover mid-extract that the disk is short.
      */
-    const val EXTRACTION_WORKING_BYTES = 256L * 1024 * 1024
+    const val EXTRACTED_ENGINE_BYTES = 237_430_557L
+
+    /** Filesystem block overhead, relocation patching and the atomic rename. */
+    const val INSTALL_HEADROOM_BYTES = 32L * 1024 * 1024
+
+    /** Disk space the install needs beyond the remaining download. */
+    const val EXTRACTION_WORKING_BYTES = EXTRACTED_ENGINE_BYTES + INSTALL_HEADROOM_BYTES
 
     /**
      * Free bytes needed to finish the install: whatever is left to download of the archive
      * plus the extraction working set, plus files that must coexist (a previously installed
      * engine stays until [OfficeEngineStore.commit] swaps atomically). Pure function; tests
      * cover the arithmetic, the free-space comparison happens at the call site against
-     * `StatFs.freeBytes`.
+     * `StatFs.availableBytes`.
      */
     fun requiredFreeBytes(archiveBytes: Long, alreadyHaveBytes: Long, existingEngineBytes: Long): Long =
         (archiveBytes - alreadyHaveBytes).coerceAtLeast(0L) + EXTRACTION_WORKING_BYTES + existingEngineBytes
 
+    /** Required bytes when the current free space is short, or null when the install can proceed. */
+    fun storageShortfall(
+        freeBytes: Long,
+        archiveBytes: Long,
+        alreadyHaveBytes: Long,
+        existingEngineBytes: Long,
+    ): Long? {
+        val required = requiredFreeBytes(archiveBytes, alreadyHaveBytes, existingEngineBytes)
+        return required.takeIf { freeBytes < it }
+    }
+
     fun map(
         state: WorkInfo.State?,
         progress: Data?,
-        outputError: String?,
+        outputFailure: OfficeEngineFailure?,
         connectivity: OfficeEngineConnectivity,
         insufficientStorageBytes: Long?,
         startedHere: Boolean,
@@ -80,7 +95,7 @@ object OfficeEngineStateMapper {
         }
 
         WorkInfo.State.FAILED -> if (startedHere) {
-            OfficeEngineState.Failed(outputError ?: "Download failed")
+            OfficeEngineState.Failed(outputFailure ?: OfficeEngineFailure.UNKNOWN)
         } else {
             // A failure from before this process lifetime must not clobber the restorable
             // state (e.g. a previously hidden FAILED row after a process restart).

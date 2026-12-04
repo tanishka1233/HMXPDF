@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.hmx.pdf.R
 import com.hmx.pdf.office.OfficeEngine
+import com.hmx.pdf.office.OfficeEngineFailure
 import com.hmx.pdf.office.OfficeEngineManifest
 import com.hmx.pdf.office.OfficeEngineState
 import com.hmx.pdf.ui.components.DestructiveGlassButton
@@ -194,6 +195,13 @@ fun OfficeEngineSettingsSection(
                         PrimaryPill(stringResource(R.string.office_engine_retry), backdrop, onClick = startInstall)
                     }
 
+                    is OfficeEngineState.InsufficientMemory -> StatusWithAction(
+                        status = stringResource(R.string.office_engine_low_memory),
+                        statusColor = LiquidGlassColors.Orange
+                    ) {
+                        PrimaryPill(stringResource(R.string.office_engine_retry), backdrop, onClick = startInstall)
+                    }
+
                     is OfficeEngineState.Downloading -> {
                         val status = if (s.total > 0 && s.downloaded > 0) stringResource(
                             R.string.office_engine_downloading_progress,
@@ -262,7 +270,11 @@ fun OfficeEngineSettingsSection(
                     }
 
                     is OfficeEngineState.Failed -> StatusWithAction(
-                        stringResource(R.string.office_engine_failed, s.message), LiquidGlassColors.Red
+                        stringResource(
+                            R.string.office_engine_failed,
+                            stringResource(s.failure.messageRes())
+                        ),
+                        LiquidGlassColors.Red
                     ) {
                         PrimaryPill(stringResource(R.string.office_engine_retry), backdrop, onClick = startInstall)
                     }
@@ -372,6 +384,22 @@ private fun SecondaryPill(text: String, backdrop: LayerBackdrop, surface: Color,
     ) {
         BasicText(text, style = TextStyle(textColor, 14.sp, fontWeight = FontWeight.Medium))
     }
+}
+
+/** Fixed, translated copy per classified failure — never an exception message or path. */
+private fun OfficeEngineFailure.messageRes(): Int = when (this) {
+    OfficeEngineFailure.STORAGE -> R.string.office_engine_error_storage
+    OfficeEngineFailure.MEMORY -> R.string.office_engine_error_memory
+    OfficeEngineFailure.DOWNLOAD_INCOMPLETE -> R.string.office_engine_error_download_incomplete
+    OfficeEngineFailure.CHECKSUM -> R.string.office_engine_error_checksum
+    OfficeEngineFailure.PERMISSION -> R.string.office_engine_error_permission
+    OfficeEngineFailure.UNSUPPORTED_ARCHIVE -> R.string.office_engine_error_unsupported_archive
+    OfficeEngineFailure.EXTRACTION -> R.string.office_engine_error_extraction
+    OfficeEngineFailure.VERIFICATION -> R.string.office_engine_error_verification
+    OfficeEngineFailure.NETWORK -> R.string.office_engine_error_network
+    OfficeEngineFailure.ALREADY_RUNNING -> R.string.office_engine_error_already_running
+    OfficeEngineFailure.UNSUPPORTED_DEVICE -> R.string.office_engine_error_unsupported_device
+    OfficeEngineFailure.UNKNOWN -> R.string.office_engine_error_unknown
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

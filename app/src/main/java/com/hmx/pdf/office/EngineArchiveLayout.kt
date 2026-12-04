@@ -5,6 +5,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
+/** Result of unpacking a tar stream: how much was written and how many files. */
+internal data class EngineExtractResult(val files: Int, val bytes: Long)
+
 /**
  * Where each entry of an engine bundle lands inside an engine directory. Both installers use it:
  *
@@ -16,6 +19,9 @@ import java.io.OutputStream
  * inside the engine directory (zip-slip).
  */
 internal object EngineArchiveLayout {
+
+    /** GNU long-name records are tiny; anything larger is not a bundle this installer accepts. */
+    private const val MAX_LONG_NAME_BYTES = 1 shl 20
 
     fun destinationFor(root: File, abi: String, entryName: String): File? {
         val rel = entryName.replace('\\', '/').trimStart('.', '/')
@@ -34,24 +40,35 @@ internal object EngineArchiveLayout {
 
     /**
      * Streams a (decompressed) ustar/GNU tar archive into [root]. Supports regular files and GNU
-     * long names, which is all the engine bundles use. Returns the number of files written.
+     * long names, which is all the engine bundles use. [maxBytes] guards against a pathological
+     * archive; the pinned SHA-256 already authenticates the normal bundle.
+     *
+     * Returns the number of files written and their total size.
      */
-    fun extractTar(input: InputStream, root: File, abi: String, isCancelled: () -> Boolean = { false }): Int {
+    fun extractTar(
+        input: InputStream,
+        root: File,
+        abi: String,
+        maxBytes: Long = Long.MAX_VALUE,
+        isCancelled: () -> Boolean = { false },
+    ): EngineExtractResult {
         val header = ByteArray(512)
         var longName: String? = null
         var files = 0
+        var bytes = 0L
         while (readFully(input, header) && header.any { it.toInt() != 0 }) {
             if (isCancelled()) throw java.util.concurrent.CancellationException()
             val name = longName ?: cString(header, 0, 100)
             longName = null
-            val size = cString(header, 124, 12).trim().ifEmpty { "0" }.toLong(8)
+            val size = parseSize(cString(header, 124, 12))
             val type = header[156].toInt().toChar()
             val padded = (size + 511) / 512 * 512
             if (type == 'L') {
-                val bytes = ByteArray(size.toInt())
-                if (!readFully(input, bytes)) throw IOException("Truncated archive")
+                if (size > MAX_LONG_NAME_BYTES) throw IOException("Archive name is too long")
+                val bytesForName = ByteArray(size.toInt())
+                if (!readFully(input, bytesForName)) throw IOException("Truncated archive")
                 skip(input, padded - size)
-                longName = String(bytes, Charsets.UTF_8).trimEnd('\u0000')
+                longName = String(bytesForName, Charsets.UTF_8).trimEnd('\u0000')
                 continue
             }
             val target = if (type == '0' || type == '\u0000') destinationFor(root, abi, name) else null
@@ -59,12 +76,24 @@ internal object EngineArchiveLayout {
                 skip(input, padded)
                 continue
             }
+            if (size < 0 || size > maxBytes - bytes) throw IOException("Archive exceeds the size limit")
             target.parentFile?.mkdirs()
             target.outputStream().use { copyExactly(input, it, size) }
             skip(input, padded - size)
             files++
+            bytes += size
         }
-        return files
+        return EngineExtractResult(files, bytes)
+    }
+
+    private fun parseSize(raw: String): Long {
+        val text = raw.trim().trimEnd('\u0000').trim()
+        if (text.isEmpty()) return 0
+        return try {
+            text.toLong(8)
+        } catch (e: NumberFormatException) {
+            throw IOException("Unsupported archive entry size")
+        }
     }
 
     private fun cString(b: ByteArray, off: Int, len: Int): String {

@@ -26,7 +26,7 @@ class OfficeEngineStateMapperTest {
     private fun map(
         state: WorkInfo.State?,
         progress: Data? = null,
-        outputError: String? = null,
+        outputFailure: OfficeEngineFailure? = null,
         connectivity: OfficeEngineConnectivity = OfficeEngineConnectivity.VALIDATED,
         insufficientStorageBytes: Long? = null,
         startedHere: Boolean = true,
@@ -34,7 +34,7 @@ class OfficeEngineStateMapperTest {
     ): OfficeEngineState = OfficeEngineStateMapper.map(
         state = state,
         progress = progress,
-        outputError = outputError,
+        outputFailure = outputFailure,
         connectivity = connectivity,
         insufficientStorageBytes = insufficientStorageBytes,
         startedHere = startedHere,
@@ -129,16 +129,16 @@ class OfficeEngineStateMapperTest {
     // --- Terminal rows / restarts ---
 
     @Test
-    fun failedInThisSessionShowsActionableError() {
+    fun failedInThisSessionShowsClassifiedFailure() {
         assertEquals(
-            OfficeEngineState.Failed("Download verification failed (checksum mismatch)"),
-            map(WorkInfo.State.FAILED, outputError = "Download verification failed (checksum mismatch)")
+            OfficeEngineState.Failed(OfficeEngineFailure.CHECKSUM),
+            map(WorkInfo.State.FAILED, outputFailure = OfficeEngineFailure.CHECKSUM)
         )
     }
 
     @Test
-    fun failedInThisSessionWithNoErrorGetsGenericMessage() {
-        assertEquals(OfficeEngineState.Failed("Download failed"), map(WorkInfo.State.FAILED, outputError = null))
+    fun failedInThisSessionWithNoCodeGetsUnknownFailure() {
+        assertEquals(OfficeEngineState.Failed(OfficeEngineFailure.UNKNOWN), map(WorkInfo.State.FAILED))
     }
 
     @Test
@@ -204,5 +204,19 @@ class OfficeEngineStateMapperTest {
             existingEngineBytes = 0L,
         )
         assertEquals(OfficeEngineStateMapper.EXTRACTION_WORKING_BYTES, required)
+    }
+
+    @Test
+    fun storageShortfallReportsRequiredBytesOnlyWhenShort() {
+        val required = OfficeEngineStateMapper.requiredFreeBytes(10L, 0L, 20L)
+        assertEquals(required, OfficeEngineStateMapper.storageShortfall(required - 1, 10L, 0L, 20L))
+        assertEquals(null, OfficeEngineStateMapper.storageShortfall(required, 10L, 0L, 20L))
+    }
+
+    @Test
+    fun memoryFloorIsBelowTheOldArbitrary290MiB() {
+        assertEquals(false, OfficeEngineMemory.canAttempt(256L * 1024 * 1024))
+        assertEquals(true, OfficeEngineMemory.canAttempt(512L * 1024 * 1024))
+        assertEquals(257L * 1024 * 1024, OfficeEngineMemory.DECODER_BYTES)
     }
 }

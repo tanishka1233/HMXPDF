@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Play (and play-based staging) flavor. The optional Office engine is installed by the app's
+  download worker on every distribution (see app/build.gradle.kts), so this flavor needs the
+  same heap headroom as :foss:
+
+  the pinned archive is one xz block with a 256 MiB LZMA2 dictionary, which the pure-Java decoder
+  must hold in the Java heap while unpacking. Without largeHeap the process ceiling is commonly
+  192-256 MiB even when the device has plenty of RAM.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:largeHeap="true" />
+</manifest>

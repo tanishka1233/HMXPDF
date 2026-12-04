@@ -26,6 +26,12 @@ sealed interface OfficeEngineState {
     /** The visible space preflight failed; [requiredBytes] is what the whole install needs. */
     data class InsufficientStorage(val requiredBytes: Long) : OfficeEngineState
 
+    /**
+     * The process heap is below the hard floor needed to hold the archive's 256 MiB xz
+     * dictionary. This is distinct from device RAM and from free storage.
+     */
+    data object InsufficientMemory : OfficeEngineState
+
     /** [total] falls back to the approximate bundle size when the worker has not reported one. */
     data class Downloading(val downloaded: Long, val total: Long) : OfficeEngineState
 
@@ -40,7 +46,8 @@ sealed interface OfficeEngineState {
 
     data class Installed(val version: String, val sizeBytes: Long, val updateAvailable: Boolean) : OfficeEngineState
 
-    data class Failed(val message: String) : OfficeEngineState
+    /** A classified failure; the UI maps [failure] to a fixed, translated sentence. */
+    data class Failed(val failure: OfficeEngineFailure) : OfficeEngineState
 }
 
 /**
