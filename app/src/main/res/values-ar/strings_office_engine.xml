@@ -35,4 +35,23 @@
     <string name="office_engine_hint">حسّن الدقة باستخدام محرك Office</string>
     <string name="office_engine_hint_sub">تنزيل اختياري · مدعوم بـ LibreOffice</string>
     <string name="office_engine_hint_action">احصل عليه</string>
+    <string name="office_engine_low_memory">ذاكرة التطبيق غير كافية لفك ضغط المحرك · أغلق التطبيقات الأخرى وأعد المحاولة</string>
+    <string name="office_engine_error_storage">مساحة التخزين الداخلية غير كافية. حرّر مساحة وأعد المحاولة.</string>
+    <string name="office_engine_error_memory">ذاكرة التطبيق غير كافية لفك ضغط المحرك. أغلق التطبيقات الأخرى وأعد المحاولة.</string>
+    <string name="office_engine_error_download_incomplete">لم يكتمل التنزيل. أعد المحاولة لاستئنافه.</string>
+    <string name="office_engine_error_checksum">فشل التحقق من الأرشيف الذي تم تنزيله. أعد المحاولة لتنزيله مرة أخرى.</string>
+    <string name="office_engine_error_permission">تعذّر على التطبيق كتابة ملفات المحرك. تحقق من الوصول إلى التخزين وأعد المحاولة.</string>
+    <string name="office_engine_error_unsupported_archive">أرشيف المحرك غير مدعوم على هذا الجهاز.</string>
+    <string name="office_engine_error_wrong_architecture">حزمة المحرك التي تم تنزيلها غير متوافقة مع هذا الجهاز. ستستمر أدوات العرض المدمجة في العمل.</string>
+    <string name="office_engine_error_extraction">تعذّر فك ضغط أرشيف المحرك. أعد المحاولة.</string>
+    <string name="office_engine_error_verification">لم يجتز المحرك المثبّت عملية التحقق. أعد المحاولة.</string>
+    <string name="office_engine_error_network">تعذّر إكمال التنزيل. تحقق من اتصالك وأعد المحاولة.</string>
+    <string name="office_engine_error_already_running">هناك عملية تثبيت للمحرك قيد التشغيل بالفعل.</string>
+    <string name="office_engine_error_unsupported_device">هذا الجهاز غير مدعوم.</string>
+    <string name="office_engine_error_unknown">تعذّر تثبيت المحرك. أعد المحاولة.</string>
+    <string name="office_engine_unavailable_build">محرك Office الاختياري غير متضمن في هذه النسخة. ستستمر أدوات العرض المدمجة لـ Word وExcel وPowerPoint في العمل.</string>
+    <string name="office_engine_unavailable_abi">محرك Office الاختياري غير متاح لمعمارية معالج هذا الجهاز. ستستمر أدوات العرض المدمجة لـ Word وExcel وPowerPoint في العمل.</string>
+    <string name="office_engine_unavailable_android">يتطلب محرك Office الاختياري إصدارًا أحدث من Android. ستستمر أدوات العرض المدمجة لـ Word وExcel وPowerPoint في العمل.</string>
+    <string name="office_engine_unavailable_memory">يمتلك هذا الجهاز ذاكرة تطبيق قليلة جدًا لمحرك Office الاختياري. ستستمر أدوات العرض المدمجة لـ Word وExcel وPowerPoint في العمل.</string>
+    <string name="office_engine_unavailable_storage">يمتلك هذا الجهاز مساحة حرة قليلة جدًا لمحرك Office الاختياري. ستستمر أدوات العرض المدمجة لـ Word وExcel وPowerPoint في العمل.</string>
 </resources>

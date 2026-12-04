@@ -35,4 +35,23 @@
     <string name="office_engine_hint">Mejora la fidelidad con el motor de Office</string>
     <string name="office_engine_hint_sub">Descarga opcional · con tecnología de LibreOffice</string>
     <string name="office_engine_hint_action">Obtener</string>
+    <string name="office_engine_low_memory">No hay suficiente memoria de la app para descomprimir el motor · cierra otras apps y reinténtalo</string>
+    <string name="office_engine_error_storage">No hay suficiente almacenamiento interno. Libera espacio y vuelve a intentarlo.</string>
+    <string name="office_engine_error_memory">No hay suficiente memoria de la app para descomprimir el motor. Cierra otras apps y vuelve a intentarlo.</string>
+    <string name="office_engine_error_download_incomplete">La descarga quedó incompleta. Reinténtalo para reanudarla.</string>
+    <string name="office_engine_error_checksum">El archivo descargado no superó la verificación. Reinténtalo para descargarlo de nuevo.</string>
+    <string name="office_engine_error_permission">La app no pudo escribir los archivos del motor. Comprueba el acceso al almacenamiento y vuelve a intentarlo.</string>
+    <string name="office_engine_error_unsupported_archive">El archivo del motor no es compatible con este dispositivo.</string>
+    <string name="office_engine_error_wrong_architecture">El paquete del motor descargado no es compatible con este dispositivo. Los visores integrados siguen funcionando.</string>
+    <string name="office_engine_error_extraction">No se pudo descomprimir el archivo del motor. Reinténtalo.</string>
+    <string name="office_engine_error_verification">El motor instalado no superó la verificación. Reinténtalo.</string>
+    <string name="office_engine_error_network">No se pudo completar la descarga. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="office_engine_error_already_running">Ya hay una instalación del motor en curso.</string>
+    <string name="office_engine_error_unsupported_device">Este dispositivo no es compatible.</string>
+    <string name="office_engine_error_unknown">No se pudo instalar el motor. Reinténtalo.</string>
+    <string name="office_engine_unavailable_build">El motor de Office opcional no está incluido en esta versión. Los visores integrados de Word, Excel y PowerPoint siguen funcionando.</string>
+    <string name="office_engine_unavailable_abi">El motor de Office opcional no está disponible para la arquitectura del procesador de este dispositivo. Los visores integrados de Word, Excel y PowerPoint siguen funcionando.</string>
+    <string name="office_engine_unavailable_android">El motor de Office opcional requiere una versión de Android más reciente. Los visores integrados de Word, Excel y PowerPoint siguen funcionando.</string>
+    <string name="office_engine_unavailable_memory">Este dispositivo tiene muy poca memoria de app para el motor de Office opcional. Los visores integrados de Word, Excel y PowerPoint siguen funcionando.</string>
+    <string name="office_engine_unavailable_storage">Este dispositivo tiene muy poco espacio libre para el motor de Office opcional. Los visores integrados de Word, Excel y PowerPoint siguen funcionando.</string>
 </resources>

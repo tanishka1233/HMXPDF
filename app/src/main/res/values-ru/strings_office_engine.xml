@@ -33,4 +33,23 @@
     <string name="office_engine_hint">Повысьте точность отображения с движком Office</string>
     <string name="office_engine_hint_sub">Необязательная загрузка · на основе LibreOffice</string>
     <string name="office_engine_hint_action">Получить</string>
+    <string name="office_engine_low_memory">Недостаточно памяти приложения для распаковки движка · закройте другие приложения и повторите</string>
+    <string name="office_engine_error_storage">Недостаточно внутренней памяти. Освободите место и повторите попытку.</string>
+    <string name="office_engine_error_memory">Недостаточно памяти приложения для распаковки движка. Закройте другие приложения и повторите попытку.</string>
+    <string name="office_engine_error_download_incomplete">Загрузка не завершилась. Повторите, чтобы продолжить.</string>
+    <string name="office_engine_error_checksum">Загруженный архив не прошёл проверку. Повторите загрузку.</string>
+    <string name="office_engine_error_permission">Приложению не удалось записать файлы движка. Проверьте доступ к памяти и повторите.</string>
+    <string name="office_engine_error_unsupported_archive">Этот архив движка не поддерживается на этом устройстве.</string>
+    <string name="office_engine_error_wrong_architecture">Загруженный пакет движка несовместим с этим устройством. Встроенные средства просмотра продолжат работать.</string>
+    <string name="office_engine_error_extraction">Не удалось распаковать архив движка. Повторите.</string>
+    <string name="office_engine_error_verification">Установленный движок не прошёл проверку. Повторите.</string>
+    <string name="office_engine_error_network">Не удалось завершить загрузку. Проверьте соединение и повторите.</string>
+    <string name="office_engine_error_already_running">Установка движка уже выполняется.</string>
+    <string name="office_engine_error_unsupported_device">Это устройство не поддерживается.</string>
+    <string name="office_engine_error_unknown">Не удалось установить движок. Повторите.</string>
+    <string name="office_engine_unavailable_build">Необязательный движок Office не входит в эту сборку. Встроенные средства просмотра Word, Excel и PowerPoint продолжат работать.</string>
+    <string name="office_engine_unavailable_abi">Необязательный движок Office недоступен для архитектуры процессора этого устройства. Встроенные средства просмотра Word, Excel и PowerPoint продолжат работать.</string>
+    <string name="office_engine_unavailable_android">Необязательному движку Office нужна более новая версия Android. Встроенные средства просмотра Word, Excel и PowerPoint продолжат работать.</string>
+    <string name="office_engine_unavailable_memory">На этом устройстве слишком мало памяти приложения для необязательного движка Office. Встроенные средства просмотра Word, Excel и PowerPoint продолжат работать.</string>
+    <string name="office_engine_unavailable_storage">На этом устройстве слишком мало свободного места для необязательного движка Office. Встроенные средства просмотра Word, Excel и PowerPoint продолжат работать.</string>
 </resources>

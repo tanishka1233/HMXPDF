@@ -196,7 +196,7 @@ class EngineCompatibilityTest {
         // API 21 is the verified build target; exercise it through current Android releases so
         // adding a new API cannot silently break selection.
         for (bundle in OfficeEngineManifest.bundles) {
-            for (api in 21..35) {
+            for (api in 21..36) {
                 val report = EngineCompatibility.selectPackage(
                     apiLevel = api,
                     is64Bit = bundle.abi == "arm64-v8a",
@@ -224,6 +224,8 @@ class EngineCompatibilityTest {
             assertTrue(bundle.verified)
             assertNotNull(EngineAbi.fromAbi(bundle.abi))
             assertEquals(OfficeEngineManifest.MIN_API, bundle.minApi)
+            assertEquals(OfficeEngineManifest.VERSION, bundle.engineVersion)
+            assertEquals(OfficeEngineManifest.DISPLAY_VERSION, bundle.displayVersion)
             assertEquals(64, bundle.sha256.length)
             assertTrue(bundle.sizeBytes > 0)
             assertTrue(bundle.decoderBytes > 0)

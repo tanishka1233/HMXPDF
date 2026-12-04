@@ -86,9 +86,15 @@ object OfficeEngine {
         }
         OfficeEngineStore.installedDir(context) ?: return OfficeEngineState.NotInstalled
         val installed = OfficeEngineStore.installedVersion(context)
-        val current = installed == OfficeEngineManifest.VERSION
+        val bundle = OfficeEngineManifest.bundleForDevice()
+        val expectedVersion = bundle?.engineVersion ?: OfficeEngineManifest.VERSION
+        val current = installed == expectedVersion
         return OfficeEngineState.Installed(
-            version = if (current) OfficeEngineManifest.DISPLAY_VERSION else installed.orEmpty().substringAfterLast('-'),
+            version = if (current) {
+                bundle?.displayVersion ?: OfficeEngineManifest.DISPLAY_VERSION
+            } else {
+                installed.orEmpty().substringAfterLast('-')
+            },
             sizeBytes = OfficeEngineStore.sizeOnDisk(context),
             updateAvailable = !current
         )

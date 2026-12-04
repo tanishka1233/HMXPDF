@@ -75,6 +75,8 @@ object OfficeEngineManifest {
         val url: String,
         val sizeBytes: Long,
         val sha256: String,
+        val engineVersion: String = VERSION,
+        val displayVersion: String = DISPLAY_VERSION,
         val minApi: Int = MIN_API,
         val decoderBytes: Long,
         val extractedBytes: Long,
