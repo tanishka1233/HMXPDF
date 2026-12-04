@@ -1,0 +1,65 @@
+package com.hmx.pdf.preview
+
+/**
+ * The preview card's geometry, kept as plain floats so unit tests can assert the layering rules
+ * without a Compose or Android runtime.
+ *
+ * Three fixed layers, drawn in this order:
+ *
+ *  1. the card surface (paper + the page viewport, clipped to the card);
+ *  2. the header band, edge to edge at the top, glass over whatever the page puts under it;
+ *  3. the footer band, edge to edge at the bottom, holding the single Open button.
+ *
+ * The page viewport covers the whole card and is clipped, so a zoomed page can slide *under* the
+ * chrome but can never draw on top of it: the chrome layer is composed after the content layer.
+ * At rest the page is fitted to [safeViewportHeightPx] / [safeViewportWidthPx], i.e. the card minus
+ * the header and footer, so the first frame of every preview shows the page between the two bands.
+ */
+object PreviewLayout {
+    /** Continuous card corners; the header and footer bands share the outer curve. */
+    const val CARD_CORNER_DP = 30f
+
+    /** Handle + one row of name/meta and the round controls, with the row's own padding. */
+    const val HEADER_HEIGHT_DP = 96f
+
+    /** One accent Open capsule of 50 dp plus breathing room above and below it. */
+    const val FOOTER_HEIGHT_DP = 92f
+
+    const val MENU_WIDTH_DP = 236f
+    const val MENU_TOP_GAP_DP = 6f
+    const val MENU_END_GAP_DP = 12f
+
+    const val CARD_MAX_WIDTH_DP = 640f
+    const val CARD_MAX_HEIGHT_DP = 720f
+    const val CARD_WIDTH_FRACTION = 0.94f
+    const val CARD_HEIGHT_FRACTION = 0.76f
+    const val CARD_MIN_HEIGHT_DP = 320f
+
+    /** The card never takes the whole screen: the caller stays visible above it. */
+    const val CARD_HEIGHT_OF_SCREEN = 0.84f
+
+    /** Bottom inset between the card and the navigation bar, as in the app's sheets. */
+    const val CARD_SCREEN_MARGIN_DP = 10f
+
+    /** Vertical space the page may use at rest: the card minus both chrome bands. */
+    fun safeViewportHeightPx(cardHeightPx: Float, density: Float): Float {
+        if (density <= 0f) return 0f
+        return (cardHeightPx - (HEADER_HEIGHT_DP + FOOTER_HEIGHT_DP) * density).coerceAtLeast(0f)
+    }
+
+    /** Horizontal space the page may use at rest. The card's own horizontal padding lives outside. */
+    fun safeViewportWidthPx(cardWidthPx: Float): Float = cardWidthPx.coerceAtLeast(0f)
+
+    /** The header band, in card pixels. */
+    fun headerBandPx(cardWidthPx: Float, density: Float): FloatArray =
+        floatArrayOf(0f, 0f, cardWidthPx, HEADER_HEIGHT_DP * density)
+
+    /** The footer band, in card pixels. */
+    fun footerBandPx(cardWidthPx: Float, cardHeightPx: Float, density: Float): FloatArray =
+        floatArrayOf(0f, cardHeightPx - FOOTER_HEIGHT_DP * density, cardWidthPx, cardHeightPx)
+
+    /** True when both bands and a usable page area fit inside a card of [cardHeightPx]. */
+    fun fitsInside(cardHeightPx: Float, density: Float): Boolean =
+        safeViewportHeightPx(cardHeightPx, density) > 0f &&
+            HEADER_HEIGHT_DP * density + FOOTER_HEIGHT_DP * density <= cardHeightPx
+}
