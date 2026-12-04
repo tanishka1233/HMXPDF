@@ -177,6 +177,8 @@ fun QuickPreviewScreen(
                     .background(paper)
                     .border(1.dp, Color.White.copy(alpha = if (isDark) 0.18f else 0.66f), cardShape)
             ) {
+                val cardWidthPx = constraints.maxWidth.toFloat()
+                val cardHeightPx = constraints.maxHeight.toFloat()
                 val backdrop = remember { emptyBackdrop() }
                 val page = (state as? PreviewState.Ready)?.bitmap
                 var transform by remember(state) { mutableStateOf(PageTransform()) }
@@ -237,11 +239,12 @@ fun QuickPreviewScreen(
                                             current.bitmap != null -> {
                                                 val image = remember(current.bitmap) { current.bitmap.asImageBitmap() }
                                                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                    val safeHeight = (maxHeight.toPx() - with(density) {
+                                                    val safeHeight = (with(density) { maxHeight.toPx() } - with(density) {
                                                         (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
                                                     }).coerceAtLeast(1f)
-                                                    val fitW = PageTransform.fittedWidth(maxWidth.toPx(), safeHeight, current.bitmap.width, current.bitmap.height)
-                                                    val fitH = PageTransform.fittedHeight(maxWidth.toPx(), safeHeight, current.bitmap.width, current.bitmap.height)
+                                                    val widthPx = with(density) { maxWidth.toPx() }
+                                                    val fitW = PageTransform.fittedWidth(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
+                                                    val fitH = PageTransform.fittedHeight(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
                                                     Image(
                                                         image, current.name,
                                                         Modifier.size(with(density) { fitW.toDp() }, with(density) { fitH.toDp() })
@@ -263,16 +266,16 @@ fun QuickPreviewScreen(
                                 }
                             }
                         }
-                        val safeHeight = (constraints.maxHeight.toFloat() - with(density) {
+                        val safeHeight = (cardHeightPx - with(density) {
                             (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
                         }).coerceAtLeast(1f)
                         val fitW = PageTransform.fittedWidth(
-                            constraints.maxWidth.toFloat(), safeHeight,
-                            page?.width ?: constraints.maxWidth, page?.height ?: safeHeight.toInt()
+                            cardWidthPx, safeHeight,
+                            page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
                         )
                         val fitH = PageTransform.fittedHeight(
-                            constraints.maxWidth.toFloat(), safeHeight,
-                            page?.width ?: constraints.maxWidth, page?.height ?: safeHeight.toInt()
+                            cardWidthPx, safeHeight,
+                            page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
                         )
                         LaunchedEffect(page, transform, viewport) {
                             if (page != null && !page.isRecycled && viewport.x > 0f && viewport.y > 0f) {
@@ -377,9 +380,9 @@ private fun Header(
             TypeGlyph(glyph.icon, glyph.color, isDark)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                BasicText(state.name ?: stringResource(R.string.quick_preview_loading), TextStyle(glass.ink, 16.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(state.name ?: stringResource(R.string.quick_preview_loading), style = TextStyle(glass.ink, 16.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(3.dp))
-                BasicText(metaLine(state, typeLabel, sizeLabel), TextStyle(glass.inkSoft, 12.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BasicText(metaLine(state, typeLabel, sizeLabel), style = TextStyle(glass.inkSoft, 12.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(6.dp))
             if (state is PreviewState.Ready) {
@@ -451,7 +454,7 @@ private fun MenuRow(icon: ImageVector, text: String, ink: Color, onClick: () -> 
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(icon, null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
-        BasicText(text, TextStyle(ink, 14.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(text, style = TextStyle(ink, 14.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -474,7 +477,7 @@ private fun PreviewBody(state: PreviewState, isDark: Boolean, glass: PreviewGlas
 private fun LoadingBody(sub: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         CircularProgressIndicator(Modifier.size(30.dp), color = LiquidGlassColors.Blue, strokeWidth = 3.dp)
-        BasicText(stringResource(R.string.quick_preview_loading), TextStyle(sub, 13.sp, FontWeight.Medium))
+        BasicText(stringResource(R.string.quick_preview_loading), style = TextStyle(sub, 13.sp, FontWeight.Medium))
     }
 }
 
@@ -483,6 +486,7 @@ private fun ZoomablePage(bitmap: android.graphics.Bitmap, name: String) {
     var transform by remember(bitmap) { mutableStateOf(PageTransform()) }
     var viewport by remember(bitmap) { mutableStateOf(Offset.Zero) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val density = LocalDensity.current
     BoxWithConstraints(
         Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color.White)
             .onGloballyPositioned {
@@ -503,11 +507,13 @@ private fun ZoomablePage(bitmap: android.graphics.Bitmap, name: String) {
             },
         contentAlignment = Alignment.Center
     ) {
-        val fitW = PageTransform.fittedWidth(maxWidth.toPx(), maxHeight.toPx(), bitmap.width, bitmap.height)
-        val fitH = PageTransform.fittedHeight(maxWidth.toPx(), maxHeight.toPx(), bitmap.width, bitmap.height)
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val fitW = PageTransform.fittedWidth(widthPx, heightPx, bitmap.width, bitmap.height)
+        val fitH = PageTransform.fittedHeight(widthPx, heightPx, bitmap.width, bitmap.height)
         Image(
             image, name,
-            Modifier.size(with(LocalDensity.current) { fitW.toDp() }, with(LocalDensity.current) { fitH.toDp() })
+            Modifier.size(with(density) { fitW.toDp() }, with(density) { fitH.toDp() })
                 .graphicsLayer { scaleX = transform.scale; scaleY = transform.scale; translationX = transform.offsetX; translationY = transform.offsetY },
             contentScale = ContentScale.Fit
         )
@@ -522,10 +528,10 @@ private fun TextBody(text: String, truncated: Boolean, isDark: Boolean, ink: Col
             .border(1.dp, Color.Black.copy(if (isDark) 0f else 0.08f), shape)
             .verticalScroll(rememberScrollState()).padding(16.dp)
     ) {
-        BasicText(text, TextStyle(color = ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace))
+        BasicText(text, style = TextStyle(color = ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace))
         if (truncated) {
             Spacer(Modifier.height(14.dp))
-            BasicText(stringResource(R.string.quick_preview_text_truncated), TextStyle(sub, 11.sp, FontWeight.Medium))
+            BasicText(stringResource(R.string.quick_preview_text_truncated), style = TextStyle(sub, 11.sp, FontWeight.Medium))
         }
     }
 }
@@ -557,8 +563,8 @@ private fun ProblemBody(kind: PreviewFailureKind, ink: Color, sub: Color) {
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(icon, null, tint = sub, modifier = Modifier.size(38.dp))
-        BasicText(title, TextStyle(ink, 16.sp, FontWeight.SemiBold, textAlign = TextAlign.Center))
-        BasicText(body, TextStyle(sub, 13.sp, textAlign = TextAlign.Center))
+        BasicText(title, style = TextStyle(ink, 16.sp, FontWeight.SemiBold, textAlign = TextAlign.Center))
+        BasicText(body, style = TextStyle(sub, 13.sp, textAlign = TextAlign.Center))
     }
 }
 

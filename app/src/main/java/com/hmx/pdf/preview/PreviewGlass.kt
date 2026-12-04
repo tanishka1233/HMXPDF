@@ -43,6 +43,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.RoundedRectangle
 
@@ -133,7 +134,7 @@ fun Modifier.previewGlass(
         // Over a light page glass lifts it: less contrast, a touch brighter, so the page behind
         // reads as white glass rather than grey smudge. Dark pages keep their depth.
         if (glass.onLight) {
-            com.kyant.backdrop.effects.colorControls(brightness = 0.06f, contrast = 0.86f)
+            colorControls(brightness = 0.06f, contrast = 0.86f)
         }
     },
     highlight = { glassHighlight(GlassSettings.style) },
