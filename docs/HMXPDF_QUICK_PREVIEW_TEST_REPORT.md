@@ -19,4 +19,18 @@ The JVM preview contract suite now covers intent parsing, MIME/document-kind res
 - Cross-window blur enabled/disabled and manufacturer-specific translucent Activity behavior.
 - Low-memory / large-file cleanup and provider behavior.
 
-No device or emulator is available here, so those remain explicitly **not runtime-tested**. No local build was run. GitHub Actions unit-test, lint, debug APK and release-guard outcomes will be appended after the remote workflow completes. No claim of end-to-end or visual device verification is made.
+No device or emulator is available here, so those remain explicitly **not runtime-tested**. No local build was run. No claim of end-to-end or visual device verification is made.
+
+## GitHub Actions validation
+
+- Repository: [`tanishka1233/HMXPDF`](https://github.com/tanishka1233/HMXPDF)
+- Existing feature branch: `feature/hmxpdf-backend-integration`
+- Tested code commit: `ade495ddb5dfeaf6882b326d83f7a8ede9ff06be`
+- Workflow run: [Android build #47400749436](https://github.com/tanishka1233/HMXPDF/actions/runs/47400749436) — **success**
+- JVM unit tests: **535 tests, 0 failures, 0 errors, 42 skipped**; the full JVM unit-test step also passed.
+- Android lint: **passed** (`lintPlayDebug`).
+- Debug APK build and upload: **passed** (`assemblePlayDebug`).
+- APK artifact: [hmx-pdf-debug-apk](https://github.com/tanishka1233/HMXPDF/actions/runs/47400749436/artifacts/15876129631)
+- Release guard: **passed**. No release was published; release and staging jobs were skipped.
+
+The test-result artifact is available from the same workflow run. These are cloud CI results; no APK build was run locally.
