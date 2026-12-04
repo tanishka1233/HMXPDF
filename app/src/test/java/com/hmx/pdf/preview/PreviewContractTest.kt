@@ -29,6 +29,10 @@ class PreviewContractTest {
             PreviewLayout.safeViewportHeightPx(cardHeight, density), 0.001f)
     }
 
+    @Test fun initialPreviewUsesEightyPercentOfAvailableHeight() {
+        assertEquals(0.80f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
+    }
+
     @Test fun fixedHeaderAndFooterBandsDoNotOverlap() {
         val width = 500f
         val height = 900f
