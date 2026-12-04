@@ -396,14 +396,38 @@ CI compiles the Play debug/staging variants and runs the full JVM suite.
 
 ## 9. CI
 
-- Run: `https://github.com/tanishka1233/HMXPDF/actions/runs/47242511638` (pre-multi-ABI commit
-  `9eb3053`; 4 synthetic-tar tests failed because the test passed compressed bytes directly to
-  the tar extractor, not because of the parser — fixed in the report commit).
-- Final multi-ABI run: see the final response / CI job output for the run URL, test totals and
-  APK hash.
-- Jobs: `release-guard`, `build`, `staging` (plus `release` skipped).
-- The build job runs `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test`, lint and
-  `assemblePlayDebug`; the staging job builds `playStaging`, which now includes `largeHeap`.
+All builds and tests were run on GitHub Actions; no local Android/Gradle build was executed.
+
+| Run | Commit | Jobs | Result |
+|---|---|---|---|
+| [`47242511638`](https://github.com/tanishka1233/HMXPDF/actions/runs/47242511638) | `9eb3053` | release-guard, build, staging | build failed |
+| [`47245717137`](https://github.com/tanishka1233/HMXPDF/actions/runs/47245717137) | `2e0b5b2` | release-guard, build, staging | build failed |
+| [`47247061503`](https://github.com/tanishka1233/HMXPDF/actions/runs/47247061503) | `deb0a88` | release-guard, build, staging | **all green** |
+
+The first two failures are test/lint details, not product behaviour:
+
+- `47242511638`: four synthetic-tar tests passed raw compressed bytes to the tar extractor
+  instead of wrapping them in `XZInputStream`. The parser was correct; the test fixture was not.
+  Fixed in `2e0b5b2`.
+- `47245717137`: the 495 app unit tests **all passed** (0 failures, 0 errors, 42 skipped
+  Android-dependent tests), but lint failed because the new install-error strings had no
+  translations in `ar`, `es`, `it`, `pt`/`pt-rBR`, `ru`. Fixed in `deb0a88` by translating every
+  new string.
+
+Final green run `47247061503` (`deb0a88`):
+
+- `release-guard`: success.
+- `build`: success — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test`, lint and
+  `assemblePlayDebug` all passed.
+- `staging`: success — `playStaging` built and its DEX inspected for forbidden
+  admin/production/credential strings.
+- App unit tests: **495 tests, 0 failures, 0 errors, 42 skipped** (the skips are pre-existing
+  Android-only tests). Office-related classes: `EngineCompatibilityTest` 13/13,
+  `EngineArchiveLayoutExtractionTest` 9/9, `OfficeEngineStoreCommitTest` 8/8,
+  `OfficeEngineInstallErrorTest` 11/11, `OfficeEngineStateMapperTest` 21/21.
+- Artifacts: `hmx-pdf-debug-apk`, `hmxpdf-staging-apk`, `app-unit-test-results`.
+- `release` is intentionally skipped because `build_signed_release=false`; nothing was
+  published.
 
 ---
 
@@ -437,6 +461,8 @@ Modified:
 - `fdroid/.../OfficeEngineFlavor.kt`
 - `ui/screen/OfficeEngineSettingsSection.kt`
 - `res/values/strings_office_engine.xml`
+- `res/values-{ar,es,it,pt,pt-rBR,ru}/strings_office_engine.xml` (translations for the new
+  failure and unsupported-device strings)
 - `test/.../OfficeEngineStateMapperTest.kt`
 
 No PDF, image editor, package, signing, version or production backend files were changed.
