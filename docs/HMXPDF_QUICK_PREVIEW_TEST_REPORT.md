@@ -25,12 +25,13 @@ No device or emulator is available here, so those remain explicitly **not runtim
 
 - Repository: [`tanishka1233/HMXPDF`](https://github.com/tanishka1233/HMXPDF)
 - Existing feature branch: `feature/hmxpdf-backend-integration`
-- Tested code commit: `ade495ddb5dfeaf6882b326d83f7a8ede9ff06be`
-- Workflow run: [Android build #47400749436](https://github.com/tanishka1233/HMXPDF/actions/runs/47400749436) — **success**
+- Quick Preview integration commit: `ade495ddb5dfeaf6882b326d83f7a8ede9ff06be`
+- Final branch tip tested: `af765e8d9bfac45830636f25ce5b7ef8526f5a2b`
+- Workflow run: [Android build #47402625488](https://github.com/tanishka1233/HMXPDF/actions/runs/47402625488) on the final branch tip — **success**
 - JVM unit tests: **535 tests, 0 failures, 0 errors, 42 skipped**; the full JVM unit-test step also passed.
 - Android lint: **passed** (`lintPlayDebug`).
 - Debug APK build and upload: **passed** (`assemblePlayDebug`).
-- APK artifact: [hmx-pdf-debug-apk](https://github.com/tanishka1233/HMXPDF/actions/runs/47400749436/artifacts/15876129631)
+- APK artifact: [hmx-pdf-debug-apk](https://github.com/tanishka1233/HMXPDF/actions/runs/47402625488/artifacts/15879001602)
 - Release guard: **passed**. No release was published; release and staging jobs were skipped.
 
 The test-result artifact is available from the same workflow run. These are cloud CI results; no APK build was run locally.
