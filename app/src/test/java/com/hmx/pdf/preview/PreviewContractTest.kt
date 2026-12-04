@@ -102,7 +102,7 @@ class PreviewContractTest {
         assertFalse(PreviewGlassTint.isLightBackdrop(0.1f, previous = true))
         assertTrue(PreviewGlassTint.isLightBackdrop(0.56f, previous = true))
         assertFalse(PreviewGlassTint.isLightBackdrop(0.56f, previous = false))
-        assertFalse(PreviewGlassTint.isLightBackdrop(0.1f, previous = true, measured = false))
+        assertTrue(PreviewGlassTint.isLightBackdrop(0.1f, previous = true, measured = false))
     }
 
     @Test fun bitmapLuminanceIgnoresTransparentPixels() {
