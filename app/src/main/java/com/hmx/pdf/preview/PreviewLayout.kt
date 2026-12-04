@@ -32,7 +32,7 @@ object PreviewLayout {
     const val CARD_MAX_WIDTH_DP = 640f
     const val CARD_MAX_HEIGHT_DP = 720f
     const val CARD_WIDTH_FRACTION = 0.94f
-    const val CARD_HEIGHT_FRACTION = 0.76f
+    const val CARD_HEIGHT_FRACTION = 0.80f
     const val CARD_MIN_HEIGHT_DP = 320f
 
     /** The card never takes the whole screen: the caller stays visible above it. */

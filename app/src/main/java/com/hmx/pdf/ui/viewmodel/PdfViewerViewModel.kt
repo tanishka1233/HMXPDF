@@ -690,7 +690,15 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
                     // Guard the whole render — a large page can OOM (an Error, not an Exception), and
                     // this coroutine has only a finally, so an uncaught throwable here crashed the app
                     // mid-scroll. Returning null instead just leaves the page as a spinner placeholder.
-                    runCatching { openPdfUseCase.renderPage(doc, pageIndex, renderWidth) }.getOrNull()
+                    runCatching {
+                        val size = openPdfUseCase.pageSize(doc, pageIndex)
+                        val boundedWidth = PdfRenderBudget.widthForPage(
+                            renderWidth,
+                            size?.width ?: 0,
+                            size?.height ?: 0
+                        )
+                        openPdfUseCase.renderPage(doc, pageIndex, boundedWidth)
+                    }.getOrNull()
                 }
                 val currentState = _uiState.value
                 if (currentState.document?.uri != documentUri) return@launch
@@ -827,16 +835,19 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
         if (page !in state.pageBitmaps.indices) return
 
         val bitmaps = state.pageBitmaps.toMutableList()
-        var evicted = false
-        bitmaps.forEachIndexed { index, existing ->
-            if (existing != null && abs(index - page) > CACHE_RADIUS) {
+        val allocations = bitmaps.mapIndexedNotNull { index, bitmap ->
+            bitmap?.takeIf { !it.isRecycled }?.let { index to it.allocationByteCount.toLong() }
+        }.toMap()
+        val evictions = PdfRenderBudget.evictions(page, allocations, CACHE_RADIUS)
+        evictions.forEach { index ->
+            val existing = bitmaps.getOrNull(index)
+            if (existing != null) {
                 if (!existing.isRecycled) existing.recycle()
                 bitmaps[index] = null
                 renderedPageWidths.remove(index)
-                evicted = true
             }
         }
-        if (evicted) _uiState.value = _uiState.value.copy(pageBitmaps = bitmaps)
+        if (evictions.isNotEmpty()) _uiState.value = _uiState.value.copy(pageBitmaps = bitmaps)
     }
 
     fun clearExportFeedback() {
