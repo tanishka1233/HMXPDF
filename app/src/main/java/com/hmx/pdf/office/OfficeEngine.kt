@@ -37,6 +37,9 @@ object OfficeEngine {
 
     fun isSupported(): Boolean = OfficeEngineFlavor.available && OfficeEngineManifest.bundleForDevice() != null
 
+    /** Whether this distribution offers the optional engine at all (false for F-Droid). */
+    fun isOffered(): Boolean = OfficeEngineFlavor.available
+
     fun isOfficeFile(fileName: String): Boolean =
         fileName.substringAfterLast('.', "").lowercase() in OFFICE_EXTENSIONS
 
@@ -76,7 +79,11 @@ object OfficeEngine {
     }
 
     internal fun installedState(context: Context): OfficeEngineState {
-        if (!isSupported()) return OfficeEngineState.Unsupported
+        if (!isSupported()) {
+            return OfficeEngineState.Unsupported(
+                OfficeEngineManifest.unsupportedReason() ?: OfficeEngineUnavailable.ABI
+            )
+        }
         OfficeEngineStore.installedDir(context) ?: return OfficeEngineState.NotInstalled
         val installed = OfficeEngineStore.installedVersion(context)
         val current = installed == OfficeEngineManifest.VERSION

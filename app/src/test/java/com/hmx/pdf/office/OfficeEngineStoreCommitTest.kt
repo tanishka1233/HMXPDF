@@ -19,11 +19,29 @@ class OfficeEngineStoreCommitTest {
 
     private fun tempRoot(): File = Files.createTempDirectory("hmx-engine-store").toFile()
 
-    private fun fakeEngine(dir: File, includeFundamentalrc: Boolean = true): File {
+    /** Minimal but valid ELF header for the requested ABI, so commit's binary check passes. */
+    private fun elf(abi: EngineAbi, size: Int = 64): ByteArray {
+        val bytes = ByteArray(size)
+        bytes[0] = 0x7F
+        bytes[1] = 'E'.code.toByte()
+        bytes[2] = 'L'.code.toByte()
+        bytes[3] = 'F'.code.toByte()
+        bytes[4] = abi.elfClass.toByte()
+        bytes[5] = 1 // little-endian
+        bytes[18] = (abi.elfMachine and 0xFF).toByte()
+        bytes[19] = ((abi.elfMachine shr 8) and 0xFF).toByte()
+        return bytes
+    }
+
+    private fun fakeEngine(
+        dir: File,
+        abi: EngineAbi = EngineAbi.ARM64_V8A,
+        includeFundamentalrc: Boolean = true,
+    ): File {
         dir.mkdirs()
         File(dir, "lib").mkdirs()
-        File(dir, "lib/liblo-native-code.so").writeBytes(ByteArray(32) { 1 })
-        File(dir, "lib/libc++_shared.so").writeBytes(ByteArray(16) { 2 })
+        File(dir, "lib/liblo-native-code.so").writeBytes(elf(abi, 64))
+        File(dir, "lib/libc++_shared.so").writeBytes(elf(abi, 32))
         if (includeFundamentalrc) {
             File(dir, "program").mkdirs()
             File(dir, "program/fundamentalrc").writeText("rc")
@@ -113,5 +131,39 @@ class OfficeEngineStoreCommitTest {
         val error = runCatching { OfficeEngineInstallLock.tryAcquire(file) }.exceptionOrNull()
         assertTrue(error is IOException || error is SecurityException)
         file.delete()
+    }
+
+    @Test
+    fun wrongArchitectureLeavesOldEngineActive() {
+        val root = tempRoot()
+        val old = fakeEngine(File(root, "lo-lite-1.0-arm64-v8a"))
+        File(old, ".ready").writeText("lo-lite-1.0")
+        File(root, "current").writeText(old.name)
+        // ARM32 ELF bytes in a directory the installer is told is arm64.
+        val staging = fakeEngine(File(root, "staging"), abi = EngineAbi.ARMEABI_V7A)
+
+        val error = runCatching {
+            OfficeEngineStore.commitInto(root, staging, "arm64-v8a")
+        }.exceptionOrNull()
+
+        assertTrue(error is OfficeEngineInstallException)
+        assertEquals(
+            OfficeEngineFailure.WRONG_ARCHITECTURE,
+            (error as OfficeEngineInstallException).failure,
+        )
+        assertEquals(old.name, File(root, "current").readText().trim())
+        assertTrue(old.isDirectory)
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun installedDirRejectsAnEngineForAnotherProcessAbi() {
+        val root = tempRoot()
+        val staging = fakeEngine(File(root, "staging"), abi = EngineAbi.ARM64_V8A)
+        OfficeEngineStore.commitInto(root, staging, "arm64-v8a")
+
+        assertNotNull(OfficeEngineStore.installedDir(root, "arm64-v8a"))
+        assertNull(OfficeEngineStore.installedDir(root, "armeabi-v7a"))
+        root.deleteRecursively()
     }
 }

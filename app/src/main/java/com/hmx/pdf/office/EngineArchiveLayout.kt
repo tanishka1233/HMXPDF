@@ -62,7 +62,7 @@ internal object EngineArchiveLayout {
             longName = null
             val size = parseSize(cString(header, 124, 12))
             val type = header[156].toInt().toChar()
-            val padded = (size + 511) / 512 * 512
+            val padded = paddedSize(size)
             if (type == 'L') {
                 if (size > MAX_LONG_NAME_BYTES) throw IOException("Archive name is too long")
                 val bytesForName = ByteArray(size.toInt())
@@ -84,6 +84,70 @@ internal object EngineArchiveLayout {
             bytes += size
         }
         return EngineExtractResult(files, bytes)
+    }
+
+    /**
+     * Pre-extraction architecture proof: walk the tar headers, read only the first 20 bytes of
+     * each required `.so` payload, and require its ELF class/machine to match [abi]. Nothing is
+     * written to disk, so a large incompatible package can be rejected before extraction.
+     */
+    fun verifyArchitecture(input: InputStream, abi: String) {
+        val expected = EngineAbi.fromAbi(abi)
+            ?: throw OfficeEngineInstallException(
+                OfficeEngineFailure.UNSUPPORTED_DEVICE,
+                "No engine architecture for $abi",
+            )
+        val required = listOf("$abi/liblo-native-code.so", "$abi/libc++_shared.so")
+        val seen = mutableSetOf<String>()
+        val header = ByteArray(512)
+        var longName: String? = null
+        while (readFully(input, header) && header.any { it.toInt() != 0 }) {
+            val name = longName ?: cString(header, 0, 100)
+            longName = null
+            val size = parseSize(cString(header, 124, 12))
+            val type = header[156].toInt().toChar()
+            val padded = paddedSize(size)
+            if (type == 'L') {
+                if (size > MAX_LONG_NAME_BYTES) throw IOException("Archive name is too long")
+                val nameBytes = ByteArray(size.toInt())
+                if (!readFully(input, nameBytes)) throw IOException("Truncated archive")
+                skip(input, padded - size)
+                longName = String(nameBytes, Charsets.UTF_8).trimEnd('\u0000')
+                continue
+            }
+            if ((type == '0' || type == '\u0000') && name in required) {
+                if (size < EngineElf.HEADER_BYTES) {
+                    throw OfficeEngineInstallException(
+                        OfficeEngineFailure.WRONG_ARCHITECTURE,
+                        "Engine library is too small to identify",
+                    )
+                }
+                val elf = ByteArray(EngineElf.HEADER_BYTES)
+                if (!readFully(input, elf)) throw IOException("Truncated archive")
+                if (EngineElf.identify(elf) != expected) {
+                    throw OfficeEngineInstallException(
+                        OfficeEngineFailure.WRONG_ARCHITECTURE,
+                        "Engine package architecture does not match $abi",
+                    )
+                }
+                seen += name
+                skip(input, padded - elf.size)
+                if (seen.size == required.size) return
+            } else {
+                skip(input, padded)
+            }
+        }
+        throw OfficeEngineInstallException(
+            OfficeEngineFailure.VERIFICATION,
+            "Engine package is missing native libraries for $abi",
+        )
+    }
+
+    private fun paddedSize(size: Long): Long {
+        if (size < 0 || size > Long.MAX_VALUE - 511) {
+            throw IOException("Unsupported archive entry size")
+        }
+        return (size + 511) / 512 * 512
     }
 
     private fun parseSize(raw: String): Long {

@@ -64,11 +64,11 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
         private const val NOTIFICATION_ID = 0x0FF1CE
         private const val BUFFER = 1 shl 16
 
-        /** xz dictionary of these bundles is 256 MiB; decoding needs about that much heap. */
-        private const val XZ_MEMORY_LIMIT_KIB = 300 * 1024
+        /** Allowance beyond the measured tree; blocks a pathological archive without lying. */
+        private const val MAX_EXTRACT_OVERHEAD = 16L * 1024 * 1024
 
-        /** Hard cap for a bundle tree; the pinned archive is ~226 MiB extracted. */
-        private const val MAX_EXTRACTED_BYTES = 320L * 1024 * 1024
+        /** Decoder limit headroom above the package's `xz --list` working set. */
+        private const val XZ_LIMIT_HEADROOM_KIB = 16 * 1024
     }
 
     private val notificationManager =
@@ -90,7 +90,7 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
                     runCatching {
                         setForeground(foregroundInfo(0, 0, indeterminate = true, installing = true))
                     }
-                    install(archive, bundle.abi)
+                    install(archive, bundle)
                     archive.delete()
                     Result.success()
                 } catch (e: CancellationException) {
@@ -228,17 +228,21 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
         return part
     }
 
-    private suspend fun install(archive: File, abi: String) {
+    private suspend fun install(archive: File, bundle: OfficeEngineManifest.Bundle) {
         val context = applicationContext
-        if (!OfficeEngineMemory.canAttempt(Runtime.getRuntime().maxMemory())) {
+        // heap ceiling vs this package's decoder dictionary (arm64: 257 MiB, armv7: 193 MiB)
+        if (!OfficeEngineMemory.canAttempt(Runtime.getRuntime().maxMemory(), bundle.decoderBytes)) {
             throw OfficeEngineInstallException(
                 OfficeEngineFailure.MEMORY,
                 "The process heap is too small for the archive dictionary",
             )
         }
+        // Verify the archive's real ELF architecture before writing any file. A matching ABI
+        // directory name is not enough: the bytes must be for this package's ABI.
+        verifyArchiveArchitecture(archive, bundle)
         val staging = OfficeEngineStore.resetStaging(context)
         val free = OfficeEngineStore.availableBytes(context)
-        val required = OfficeEngineStateMapper.EXTRACTION_WORKING_BYTES
+        val required = OfficeEngineStateMapper.extractionWorkingBytes(bundle.extractedBytes)
         if (free < required) {
             throw OfficeEngineInstallException(
                 OfficeEngineFailure.STORAGE,
@@ -246,9 +250,13 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
             )
         }
         val job = coroutineContext
+        val maxBytes = bundle.extractedBytes + MAX_EXTRACT_OVERHEAD
         val result = try {
-            XZInputStream(BufferedInputStream(archive.inputStream(), BUFFER), XZ_MEMORY_LIMIT_KIB).use { xz ->
-                EngineArchiveLayout.extractTar(xz, staging, abi, MAX_EXTRACTED_BYTES) { !job.isActive }
+            XZInputStream(
+                BufferedInputStream(archive.inputStream(), BUFFER),
+                xzLimitKib(bundle),
+            ).use { xz ->
+                EngineArchiveLayout.extractTar(xz, staging, bundle.abi, maxBytes) { !job.isActive }
             }
         } catch (e: OutOfMemoryError) {
             throw OfficeEngineInstallException(OfficeEngineFailure.MEMORY, "Out of memory while unpacking", e)
@@ -265,9 +273,36 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
             throw OfficeEngineInstallException(OfficeEngineFailure.VERIFICATION, "Engine archive is empty")
         }
         OfficeEngineClient.stopEngineProcess(context)
-        OfficeEngineStore.commit(context, staging, abi)
+        OfficeEngineStore.commit(context, staging, bundle.abi)
         OfficeEngineClient.clearCache(context)
     }
+
+    /** Cheap pre-extraction scan: reads tar headers only, never writes to disk. */
+    private fun verifyArchiveArchitecture(archive: File, bundle: OfficeEngineManifest.Bundle) {
+        try {
+            XZInputStream(
+                BufferedInputStream(archive.inputStream(), BUFFER),
+                xzLimitKib(bundle),
+            ).use { xz ->
+                EngineArchiveLayout.verifyArchitecture(xz, bundle.abi)
+            }
+        } catch (e: OutOfMemoryError) {
+            throw OfficeEngineInstallException(OfficeEngineFailure.MEMORY, "Out of memory while verifying", e)
+        } catch (e: MemoryLimitException) {
+            throw OfficeEngineInstallException(OfficeEngineFailure.MEMORY, "Decoder memory limit exceeded", e)
+        } catch (e: XZFormatException) {
+            throw OfficeEngineInstallException(OfficeEngineFailure.UNSUPPORTED_ARCHIVE, "Unsupported xz archive", e)
+        } catch (e: CorruptedInputException) {
+            throw OfficeEngineInstallException(OfficeEngineFailure.UNSUPPORTED_ARCHIVE, "Corrupted xz archive", e)
+        } catch (e: UnsupportedOptionsException) {
+            throw OfficeEngineInstallException(OfficeEngineFailure.UNSUPPORTED_ARCHIVE, "Unsupported xz options", e)
+        }
+    }
+
+    private fun xzLimitKib(bundle: OfficeEngineManifest.Bundle): Int =
+        ((bundle.decoderBytes + XZ_LIMIT_HEADROOM_KIB * 1024L) / 1024L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
 
     private fun hashInto(digest: MessageDigest, input: java.io.InputStream) {
         val buf = ByteArray(BUFFER)

@@ -5,8 +5,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** What the Settings "Office engine" section shows. */
 sealed interface OfficeEngineState {
-    /** No bundle for this device's ABI (e.g. x86) — the section is hidden. */
-    data object Unsupported : OfficeEngineState
+    /**
+     * The optional engine cannot be offered here: no verified package for this ABI, an Android
+     * version below the package's minimum, or a build that does not ship the downloader.
+     * Settings explains the reason; the built-in renderers remain available.
+     */
+    data class Unsupported(val reason: OfficeEngineUnavailable) : OfficeEngineState
 
     data object NotInstalled : OfficeEngineState
 

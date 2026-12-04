@@ -25,6 +25,7 @@ enum class OfficeEngineFailure {
     CHECKSUM,
     PERMISSION,
     UNSUPPORTED_ARCHIVE,
+    WRONG_ARCHITECTURE,
     EXTRACTION,
     VERIFICATION,
     NETWORK,
@@ -72,6 +73,11 @@ object OfficeEngineErrors {
             message.contains("eperm") || message.contains("operation not permitted")
         ) {
             return OfficeEngineFailure.PERMISSION
+        }
+        if (message.contains("architecture mismatch") || message.contains("wrong abi") ||
+            message.contains("incompatible engine")
+        ) {
+            return OfficeEngineFailure.WRONG_ARCHITECTURE
         }
         if (t is XZFormatException || t is CorruptedInputException ||
             t is UnsupportedOptionsException ||

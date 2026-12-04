@@ -23,6 +23,7 @@ import java.io.File
 object OfficeEngineStore {
 
     private const val READY = ".ready"
+    private const val ABI = ".abi"
     private const val CURRENT = "current"
 
     private val CORE_FILES = listOf(
@@ -40,19 +41,36 @@ object OfficeEngineStore {
     /** Free bytes on the volume that holds the engine, or [Long.MAX_VALUE] when unmeasurable. */
     fun availableBytes(context: Context): Long = try {
         StatFs(root(context).apply { mkdirs() }.path).availableBytes
-    } catch (e: IllegalArgumentException) {
+    } catch (e: Exception) {
+        // Unmeasurable space never blocks the UI; the worker still fails visibly with STORAGE
+        // if the write itself runs out of room.
         Long.MAX_VALUE
     }
 
-    /** The active, complete engine directory, or null when no engine is installed. */
-    fun installedDir(context: Context): File? = installedDir(root(context))
+    /**
+     * The active, complete engine directory, or null when no engine is installed or the
+     * installed tree belongs to another process ABI (e.g. after an app-ABI change). Rejecting
+     * the mismatch here means the UI offers the correct download instead of advertising an
+     * engine this process cannot load.
+     */
+    fun installedDir(context: Context): File? =
+        installedDir(root(context), OfficeEngineManifest.processAbi())
 
-    internal fun installedDir(root: File): File? {
+    internal fun installedDir(root: File, expectedAbi: String? = null): File? {
         val name = runCatching { File(root, CURRENT).readText().trim() }.getOrNull()
             ?.takeIf { it.isNotEmpty() && !it.contains('/') } ?: return null
         val dir = File(root, name)
-        return if (verifyEngineDir(dir)) dir else null
+        if (!verifyEngineDir(dir)) return null
+        if (expectedAbi != null) {
+            val recorded = runCatching { File(dir, ABI).readText().trim() }.getOrNull()
+            if (recorded != null && recorded != expectedAbi) return null
+        }
+        return dir
     }
+
+    /** ABI recorded at activation, or null for a legacy install without the marker. */
+    fun installedAbi(context: Context): String? =
+        installedDir(context)?.let { runCatching { File(it, ABI).readText().trim() }.getOrNull() }
 
     /** Structural validation shared by activation and the post-install check. */
     internal fun verifyEngineDir(dir: File): Boolean =
@@ -110,7 +128,12 @@ object OfficeEngineStore {
                 "Engine bundle is missing required runtime files",
             )
         }
+        // A matching ABI directory name is not proof: inspect the actual ELF headers before the
+        // tree can become active. This is the last gate before anything is loaded.
+        EngineElf.verify(File(staging, "lib/liblo-native-code.so"), abi)
+        EngineElf.verify(File(staging, "lib/libc++_shared.so"), abi)
         OfficeEngineRelocation.patchLibraries(File(staging, "lib"), OfficeEngineManifest.RELOCATE_FROM)
+        File(staging, ABI).writeText(abi)
         File(staging, READY).writeText(OfficeEngineManifest.VERSION)
         if (!verifyEngineDir(staging)) {
             throw OfficeEngineInstallException(

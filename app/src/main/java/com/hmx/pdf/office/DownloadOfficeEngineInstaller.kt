@@ -3,6 +3,8 @@ package com.hmx.pdf.office
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
+import android.os.Process
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -60,19 +62,54 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     }
 
     private fun map(info: WorkInfo?): OfficeEngineState {
-        if (!OfficeEngine.isSupported()) return OfficeEngineState.Unsupported
+        if (!OfficeEngine.isOffered()) {
+            return OfficeEngineState.Unsupported(OfficeEngineUnavailable.BUILD)
+        }
+        if (!OfficeEngine.isSupported()) {
+            return OfficeEngineState.Unsupported(
+                OfficeEngineManifest.unsupportedReason() ?: OfficeEngineUnavailable.ABI
+            )
+        }
         if (memoryBlock) return OfficeEngineState.InsufficientMemory
         storageBlock?.let { return OfficeEngineState.InsufficientStorage(it) }
         val pending = info?.state == WorkInfo.State.ENQUEUED || info?.state == WorkInfo.State.BLOCKED
+        val report = if (pending) evaluate() else null
         return OfficeEngineStateMapper.map(
             state = info?.state,
             progress = info?.progress,
             outputFailure = info?.outputData?.getString(OfficeEngineDownloadWorker.KEY_ERROR_CODE)
                 ?.let(OfficeEngineFailure::fromKey),
             connectivity = if (pending) connectivity() else OfficeEngineConnectivity.VALIDATED,
-            insufficientStorageBytes = if (pending) missingStorageBytes() else null,
+            insufficientStorageBytes = report?.requiredStorageBytes,
             startedHere = startedHere,
             installedState = OfficeEngine.installedState(context),
+        )
+    }
+
+    /**
+     * Snapshot of this device against the central manifest. ABI/API selection happens first
+     * (inside [EngineCompatibility]), then the resumable part for the selected package is
+     * counted, then memory and storage are evaluated independently.
+     */
+    private fun evaluate(): CompatibilityReport {
+        val selection = EngineCompatibility.selectPackage(
+            apiLevel = Build.VERSION.SDK_INT,
+            is64Bit = Process.is64Bit(),
+            abis64 = Build.SUPPORTED_64_BIT_ABIS.toList(),
+            abis32 = Build.SUPPORTED_32_BIT_ABIS.toList(),
+        )
+        val downloaded = selection.bundle?.let { partBytes(it) } ?: 0L
+        return EngineCompatibility.evaluate(
+            DeviceProfile(
+                apiLevel = Build.VERSION.SDK_INT,
+                is64Bit = Process.is64Bit(),
+                abis64 = Build.SUPPORTED_64_BIT_ABIS.toList(),
+                abis32 = Build.SUPPORTED_32_BIT_ABIS.toList(),
+                maxHeapBytes = Runtime.getRuntime().maxMemory(),
+                freeStorageBytes = freeBytes(),
+                alreadyDownloadedBytes = downloaded,
+                installedEngineBytes = existingEngineBytes(),
+            )
         )
     }
 
@@ -94,17 +131,6 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
         } else {
             OfficeEngineConnectivity.UNVALIDATED
         }
-    }
-
-    /** Bytes the install still needs when free space is short, or null when space is enough. */
-    private fun missingStorageBytes(): Long? {
-        val bundle = OfficeEngineManifest.bundleForDevice() ?: return null
-        return OfficeEngineStateMapper.storageShortfall(
-            freeBytes = freeBytes(),
-            archiveBytes = bundle.sizeBytes,
-            alreadyHaveBytes = partBytes(bundle),
-            existingEngineBytes = existingEngineBytes(),
-        )
     }
 
     /** Free internal-storage bytes; unmeasurable space never blocks (the worker fails visibly instead). */
@@ -132,32 +158,38 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     }
 
     override fun install() {
-        if (!OfficeEngine.isSupported()) return
+        if (!OfficeEngine.isOffered()) {
+            _state.value = OfficeEngineState.Unsupported(OfficeEngineUnavailable.BUILD)
+            return
+        }
         startedHere = true
         storageBlock = null
         memoryBlock = false
-        // maxMemory() is this process's heap ceiling, not free RAM. A normal-heap process on a
-        // device with plenty of RAM commonly caps at 192-256 MiB, so ask for the large heap
-        // (manifest) and only refuse when even that ceiling cannot hold the 256 MiB dictionary.
-        if (!OfficeEngineMemory.canAttempt(Runtime.getRuntime().maxMemory())) {
+        val report = evaluate()
+        val structural = report.bundle == null ||
+            report.unavailable == OfficeEngineUnavailable.ABI ||
+            report.unavailable == OfficeEngineUnavailable.ANDROID_VERSION
+        if (structural) {
+            _state.value = OfficeEngineState.Unsupported(
+                report.unavailable ?: OfficeEngineUnavailable.ABI
+            )
+            return
+        }
+        // maxMemory() is this process's heap ceiling, not free RAM. Compare it with the selected
+        // package's real decoder working set (257 MiB for arm64, 193 MiB for armv7), never a
+        // device model or an arbitrary shared threshold.
+        if (report.requiredHeapBytes != null) {
             memoryBlock = true
             _state.value = OfficeEngineState.InsufficientMemory
             return
         }
+        if (report.requiredStorageBytes != null) {
+            storageBlock = report.requiredStorageBytes
+            _state.value = OfficeEngineState.InsufficientStorage(report.requiredStorageBytes)
+            return
+        }
         _state.value = OfficeEngineState.CheckingConnection
         scope.launch {
-            val bundle = OfficeEngineManifest.bundleForDevice() ?: return@launch
-            val shortfall = OfficeEngineStateMapper.storageShortfall(
-                freeBytes = freeBytes(),
-                archiveBytes = bundle.sizeBytes,
-                alreadyHaveBytes = partBytes(bundle),
-                existingEngineBytes = existingEngineBytes(),
-            )
-            if (shortfall != null) {
-                storageBlock = shortfall
-                _state.value = OfficeEngineState.InsufficientStorage(shortfall)
-                return@launch
-            }
             workManager.enqueueUniqueWork(
                 OfficeEngineDownloadWorker.UNIQUE_NAME,
                 ExistingWorkPolicy.KEEP,
@@ -192,6 +224,11 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
 
     override fun refresh() {
         when {
+            !OfficeEngine.isOffered() ->
+                _state.value = OfficeEngineState.Unsupported(OfficeEngineUnavailable.BUILD)
+            !OfficeEngine.isSupported() -> _state.value = OfficeEngineState.Unsupported(
+                OfficeEngineManifest.unsupportedReason() ?: OfficeEngineUnavailable.ABI
+            )
             memoryBlock -> _state.value = OfficeEngineState.InsufficientMemory
             storageBlock != null -> _state.value = OfficeEngineState.InsufficientStorage(storageBlock!!)
             else -> scope.launch {

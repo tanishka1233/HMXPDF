@@ -71,6 +71,10 @@ class OfficeEngineInstallErrorTest {
             OfficeEngineFailure.UNSUPPORTED_ARCHIVE,
             OfficeEngineErrors.classify(IOException("Unsafe archive entry: ../x")),
         )
+        assertEquals(
+            OfficeEngineFailure.WRONG_ARCHITECTURE,
+            OfficeEngineErrors.classify(IOException("Engine library architecture mismatch")),
+        )
     }
 
     @Test

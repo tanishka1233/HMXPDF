@@ -35,8 +35,12 @@ object OfficeEngineStateMapper {
     /** Filesystem block overhead, relocation patching and the atomic rename. */
     const val INSTALL_HEADROOM_BYTES = 32L * 1024 * 1024
 
-    /** Disk space the install needs beyond the remaining download. */
+    /** Disk space the arm64-v8a install needs beyond the remaining download (default). */
     const val EXTRACTION_WORKING_BYTES = EXTRACTED_ENGINE_BYTES + INSTALL_HEADROOM_BYTES
+
+    /** Extraction working set for a package with [extractedBytes] of mapped files. */
+    fun extractionWorkingBytes(extractedBytes: Long = EXTRACTED_ENGINE_BYTES): Long =
+        extractedBytes + INSTALL_HEADROOM_BYTES
 
     /**
      * Free bytes needed to finish the install: whatever is left to download of the archive
@@ -45,8 +49,13 @@ object OfficeEngineStateMapper {
      * cover the arithmetic, the free-space comparison happens at the call site against
      * `StatFs.availableBytes`.
      */
-    fun requiredFreeBytes(archiveBytes: Long, alreadyHaveBytes: Long, existingEngineBytes: Long): Long =
-        (archiveBytes - alreadyHaveBytes).coerceAtLeast(0L) + EXTRACTION_WORKING_BYTES + existingEngineBytes
+    fun requiredFreeBytes(
+        archiveBytes: Long,
+        alreadyHaveBytes: Long,
+        existingEngineBytes: Long,
+        extractedBytes: Long = EXTRACTED_ENGINE_BYTES,
+    ): Long = (archiveBytes - alreadyHaveBytes).coerceAtLeast(0L) +
+        extractionWorkingBytes(extractedBytes) + existingEngineBytes
 
     /** Required bytes when the current free space is short, or null when the install can proceed. */
     fun storageShortfall(
@@ -54,8 +63,9 @@ object OfficeEngineStateMapper {
         archiveBytes: Long,
         alreadyHaveBytes: Long,
         existingEngineBytes: Long,
+        extractedBytes: Long = EXTRACTED_ENGINE_BYTES,
     ): Long? {
-        val required = requiredFreeBytes(archiveBytes, alreadyHaveBytes, existingEngineBytes)
+        val required = requiredFreeBytes(archiveBytes, alreadyHaveBytes, existingEngineBytes, extractedBytes)
         return required.takeIf { freeBytes < it }
     }
 

@@ -27,9 +27,19 @@ internal object OfficeEngineRuntime {
         val lib = File(engineDir, "lib")
 
         OfficeEngineRelocation.pinAlias(engineDir)
+        // Never hand dlopen a library from another ABI: it aborts the :office process with an
+        // unhelpful linker error. A stale engine from a different package is treated as absent
+        // so the caller falls back to the built-in renderers.
+        val processAbi = OfficeEngineManifest.processAbi()
+            ?: throw ConversionException("Office engine is not supported on this device")
+        val stl = File(lib, "libc++_shared.so")
+        val engine = File(lib, "liblo-native-code.so")
+        if (!EngineElf.matches(stl, processAbi) || !EngineElf.matches(engine, processAbi)) {
+            throw ConversionException("Office engine architecture does not match this device")
+        }
         // Order matters: the STL first, then the engine that links against it.
-        System.load(File(lib, "libc++_shared.so").absolutePath)
-        System.load(File(lib, "liblo-native-code.so").absolutePath)
+        System.load(stl.absolutePath)
+        System.load(engine.absolutePath)
 
         val tmp = File(app.cacheDir, "office-tmp").apply { mkdirs() }
         configureFonts(app, engineDir)

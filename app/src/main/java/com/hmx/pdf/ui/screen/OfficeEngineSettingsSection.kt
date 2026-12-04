@@ -61,6 +61,7 @@ import com.hmx.pdf.office.OfficeEngine
 import com.hmx.pdf.office.OfficeEngineFailure
 import com.hmx.pdf.office.OfficeEngineManifest
 import com.hmx.pdf.office.OfficeEngineState
+import com.hmx.pdf.office.OfficeEngineUnavailable
 import com.hmx.pdf.ui.components.DestructiveGlassButton
 import kotlinx.coroutines.delay
 import com.hmx.pdf.ui.components.GlassProgressBar
@@ -72,9 +73,11 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 private const val LIBREOFFICE_LICENSES_URL = "https://www.libreoffice.org/about-us/licenses/"
 
 /**
- * Settings section for the optional Office engine (powered by LibreOffice). Hidden entirely on
- * devices the engine does not support (e.g. x86). Delete is confirmed by the caller's GlassDialog
- * ([onRequestDelete]) because that dialog must be the last child of the screen's full-size Box.
+ * Settings section for the optional Office engine (powered by LibreOffice). Builds that do not
+ * ship the downloader (F-Droid) stay hidden; a supported build on an unsupported device (x86, or
+ * an Android version below the package minimum) shows a plain explanation. Delete is confirmed by
+ * the caller's GlassDialog ([onRequestDelete]) because that dialog must be the last child of the
+ * screen's full-size Box.
  */
 @Composable
 fun OfficeEngineSettingsSection(
@@ -107,7 +110,9 @@ fun OfficeEngineSettingsSection(
             }
         }
     }
-    if (state is OfficeEngineState.Unsupported) return
+    // Builds without the downloader (F-Droid) keep the section hidden entirely; a build that
+    // offers it but cannot run the engine explains why instead of silently disappearing.
+    if (state is OfficeEngineState.Unsupported && !OfficeEngine.isOffered()) return
 
     // The progress notification needs POST_NOTIFICATIONS on 13+; the download proceeds either way.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -153,7 +158,7 @@ fun OfficeEngineSettingsSection(
                     is OfficeEngineState.NotInstalled -> StatusWithAction(
                         status = stringResource(
                             R.string.office_engine_not_installed,
-                            Formatter.formatShortFileSize(context, OfficeEngineManifest.APPROX_DOWNLOAD_BYTES)
+                            Formatter.formatShortFileSize(context, OfficeEngineManifest.approxDownloadBytes())
                         ),
                         statusColor = labelColor
                     ) {
@@ -279,7 +284,10 @@ fun OfficeEngineSettingsSection(
                         PrimaryPill(stringResource(R.string.office_engine_retry), backdrop, onClick = startInstall)
                     }
 
-                    OfficeEngineState.Unsupported -> Unit
+                    is OfficeEngineState.Unsupported -> StatusWithAction(
+                        stringResource(s.reason.messageRes()),
+                        LiquidGlassColors.Orange
+                    ) { }
                 }
             }
         }
@@ -394,12 +402,22 @@ private fun OfficeEngineFailure.messageRes(): Int = when (this) {
     OfficeEngineFailure.CHECKSUM -> R.string.office_engine_error_checksum
     OfficeEngineFailure.PERMISSION -> R.string.office_engine_error_permission
     OfficeEngineFailure.UNSUPPORTED_ARCHIVE -> R.string.office_engine_error_unsupported_archive
+    OfficeEngineFailure.WRONG_ARCHITECTURE -> R.string.office_engine_error_wrong_architecture
     OfficeEngineFailure.EXTRACTION -> R.string.office_engine_error_extraction
     OfficeEngineFailure.VERIFICATION -> R.string.office_engine_error_verification
     OfficeEngineFailure.NETWORK -> R.string.office_engine_error_network
     OfficeEngineFailure.ALREADY_RUNNING -> R.string.office_engine_error_already_running
     OfficeEngineFailure.UNSUPPORTED_DEVICE -> R.string.office_engine_error_unsupported_device
     OfficeEngineFailure.UNKNOWN -> R.string.office_engine_error_unknown
+}
+
+/** Plain explanation for each reason the optional engine is not offered. */
+private fun OfficeEngineUnavailable.messageRes(): Int = when (this) {
+    OfficeEngineUnavailable.BUILD -> R.string.office_engine_unavailable_build
+    OfficeEngineUnavailable.ABI -> R.string.office_engine_unavailable_abi
+    OfficeEngineUnavailable.ANDROID_VERSION -> R.string.office_engine_unavailable_android
+    OfficeEngineUnavailable.MEMORY -> R.string.office_engine_unavailable_memory
+    OfficeEngineUnavailable.STORAGE -> R.string.office_engine_unavailable_storage
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

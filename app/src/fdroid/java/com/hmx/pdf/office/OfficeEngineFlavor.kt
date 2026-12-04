@@ -16,7 +16,9 @@ internal object OfficeEngineFlavor {
 }
 
 private object UnavailableOfficeEngineInstaller : OfficeEngineInstaller {
-    private val _state = MutableStateFlow<OfficeEngineState>(OfficeEngineState.Unsupported)
+    private val _state = MutableStateFlow<OfficeEngineState>(
+        OfficeEngineState.Unsupported(OfficeEngineUnavailable.BUILD)
+    )
     override val state: StateFlow<OfficeEngineState> = _state.asStateFlow()
     override val usesNotification: Boolean = false
     override fun install() = Unit
