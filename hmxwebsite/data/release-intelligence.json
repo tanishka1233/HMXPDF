@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "tanishka1233/HMXPDF",
-  "generated_at_utc": "2026-12-03T05:08:12Z",
+  "generated_at_utc": "2026-12-04T05:59:57Z",
   "source": "GitHub REST API /repos/{repo}/releases (asset download_count)",
   "source_url": "https://api.github.com/repos/tanishka1233/HMXPDF/releases",
   "disclaimers": [
@@ -13,9 +13,9 @@
   "totals": {
     "releases": 1,
     "releases_with_apk": 1,
-    "apk_downloads": 4,
+    "apk_downloads": 5,
     "installable_apk_downloads": 0,
-    "apk_bundle_downloads": 4,
+    "apk_bundle_downloads": 5,
     "assets": 2
   },
   "latest_release": {
@@ -23,7 +23,7 @@
     "title": "HMXPDF v2.1.1 \u2014 Official Android Release",
     "published_at": "2026-11-18T17:25:39Z",
     "url": "https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1",
-    "apk_downloads": 4
+    "apk_downloads": 5
   },
   "releases": [
     {
@@ -41,7 +41,7 @@
           "kind_label": "APK ZIP (multi-ABI bundle)",
           "abi": "multi",
           "size": 132886048,
-          "download_count": 4,
+          "download_count": 5,
           "content_type": "application/zip",
           "digest": "18ed388d55426626fc7f02f90f883d8d9426a61fb2742c43fa02925016c34e5e",
           "browser_download_url": "https://github.com/tanishka1233/HMXPDF/releases/download/v2.1.1/HMXPDF-v2.1.1-Android-APKs.zip",
@@ -60,7 +60,7 @@
           "state": "uploaded"
         }
       ],
-      "apk_downloads": 4,
+      "apk_downloads": 5,
       "installable_apk_downloads": 0,
       "apk_asset_count": 1,
       "counted_assets": [
@@ -68,16 +68,16 @@
           "name": "HMXPDF-v2.1.1-Android-APKs.zip",
           "kind": "apk_bundle_zip",
           "abi": "multi",
-          "download_count": 4
+          "download_count": 5
         }
       ],
       "downloads_by_abi": {
-        "multi": 4
+        "multi": 5
       },
       "top_asset": {
         "asset_name": "HMXPDF-v2.1.1-Android-APKs.zip",
         "abi": "multi",
-        "download_count": 4
+        "download_count": 5
       },
       "excluded_assets": [
         {
@@ -92,21 +92,21 @@
   ],
   "downloads_by_abi": {
     "multi": {
-      "downloads": 4,
+      "downloads": 5,
       "percent": 100.0
     }
   },
   "most_downloaded_variant": {
     "abi": "multi",
     "label": "APK ZIP (multi-ABI)",
-    "downloads": 4,
+    "downloads": 5,
     "percent": 100.0
   },
   "release_comparison": [
     {
       "tag": "v2.1.1",
       "published_at": "2026-11-18T17:25:39Z",
-      "apk_downloads": 4,
+      "apk_downloads": 5,
       "delta_from_previous": null
     }
   ],
@@ -125,6 +125,11 @@
       "date": "2026-11-29",
       "captured_at_utc": "2026-11-29T14:19:41Z",
       "total_apk_downloads": 4
+    },
+    {
+      "date": "2026-12-04",
+      "captured_at_utc": "2026-12-04T05:59:57Z",
+      "total_apk_downloads": 5
     }
   ],
   "cloud_tests": {
@@ -210,5 +215,5 @@
     "debug": "Debug",
     "none": "Not an APK"
   },
-  "snapshot_written": false
+  "snapshot_written": true
 }
