@@ -160,6 +160,16 @@ class SecurityConfigTest {
         assertEquals("true", metrics!!.androidAttr("value"))
     }
 
+    @Test fun urlToPdfExplicitlyEnablesSafeBrowsing() {
+        val source = resourceFile(
+            "src/main/java/com/hmx/pdf/util/HtmlToPdfConverter.kt"
+        ).readText()
+        assertTrue(
+            "URL-to-PDF must explicitly enable Safe Browsing on supported API levels",
+            source.contains("safeBrowsingEnabled = true")
+        )
+    }
+
     // ── R3: release integrity pins ───────────────────────────────────────────
 
     @Test fun releaseCertificatePinIsAWellFormedSha256() {
