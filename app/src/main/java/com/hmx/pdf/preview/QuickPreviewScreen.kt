@@ -179,7 +179,7 @@ fun QuickPreviewScreen(
             val cardShape = RoundedCornerShape(PreviewLayout.CARD_CORNER_DP.dp)
             BoxWithConstraints(
                 Modifier.widthIn(max = PreviewLayout.CARD_MAX_WIDTH_DP.dp)
-                    .heightIn(min = PreviewLayout.CARD_MIN_HEIGHT_DP.dp, max = PreviewLayout.CARD_MAX_HEIGHT_DP.dp)
+                    .heightIn(min = PreviewLayout.CARD_MIN_HEIGHT_DP.dp)
                     .fillMaxWidth(PreviewLayout.CARD_WIDTH_FRACTION)
                     .fillMaxHeight(PreviewLayout.CARD_HEIGHT_FRACTION)
                     .graphicsLayer {
@@ -415,6 +415,10 @@ private fun PagedPreviewBody(
 ) {
     val count = (state.pageCount ?: 0).coerceAtLeast(0)
     val zoomed = transform.isZoomed
+    // Zooming in transforms the whole plane exactly as before. Zooming out instead shrinks each
+    // laid-out page, so the LazyColumn composes more pages into the same viewport; this is a real
+    // scale change, not a stretched bitmap or a lower-resolution render.
+    val pageWidthFraction = transform.layoutScale
 
     LaunchedEffect(state.name, state.kind, count, renderWidthPx) {
         if (count > 0) onRenderPage(0, renderWidthPx)
@@ -449,7 +453,7 @@ private fun PagedPreviewBody(
             end = 10.dp,
             bottom = PreviewLayout.FOOTER_HEIGHT_DP.dp + 10.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp * pageWidthFraction),
         userScrollEnabled = !zoomed
     ) {
         items(count) { index ->
@@ -457,6 +461,7 @@ private fun PagedPreviewBody(
                 state = state,
                 index = index,
                 renderWidthPx = renderWidthPx,
+                widthFraction = pageWidthFraction,
                 onRenderPage = onRenderPage
             )
         }
@@ -468,27 +473,30 @@ private fun PreviewPage(
     state: PreviewState.Ready,
     index: Int,
     renderWidthPx: Int,
+    widthFraction: Float,
     onRenderPage: (Int, Int) -> Unit
 ) {
     val size = state.pageSizes.getOrNull(index)
     val aspect = size?.aspect ?: (1f / 1.414f)
     val bitmap = state.pageBitmaps[index]?.takeIf { !it.isRecycled }
-    Box(
-        Modifier.fillMaxWidth()
-            .aspectRatio(aspect)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White)
-    ) {
-        if (bitmap != null) {
-            val image = remember(bitmap) { bitmap.asImageBitmap() }
-            Image(
-                image,
-                contentDescription = state.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit
-            )
-        } else {
-            LaunchedEffect(index, renderWidthPx) { onRenderPage(index, renderWidthPx) }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth(widthFraction)
+                .aspectRatio(aspect)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White)
+        ) {
+            if (bitmap != null) {
+                val image = remember(bitmap) { bitmap.asImageBitmap() }
+                Image(
+                    image,
+                    contentDescription = state.name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                LaunchedEffect(index, renderWidthPx) { onRenderPage(index, renderWidthPx) }
+            }
         }
     }
 }

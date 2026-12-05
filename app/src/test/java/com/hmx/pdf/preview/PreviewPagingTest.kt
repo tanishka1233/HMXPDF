@@ -120,6 +120,33 @@ class PreviewPagingTest {
         assertEquals(0.80f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
     }
 
+    @Test fun previewHeightTracksEveryUsableScreenHeightWithoutAFixedCap() {
+        val density = 2.75f
+        for (usableDp in listOf(560f, 640f, 720f, 800f, 900f, 1200f)) {
+            val usablePx = usableDp * density
+            val card = PreviewLayout.cardHeightPx(usablePx)
+            assertEquals(0.80f, card / usablePx, 0.0001f)
+            assertTrue(PreviewLayout.fitsInside(card, density))
+        }
+        // A tablet-height screen is not clamped to the removed 720 dp maximum.
+        val tallCard = PreviewLayout.cardHeightPx(1200f * density)
+        assertTrue(tallCard > 720f * density)
+    }
+
+    @Test fun zoomedOutPagesOccupyLessWidthSoMoreFitInTheViewport() {
+        assertEquals(1f, PreviewLayout.pageWidthFraction(1f), 0f)
+        assertEquals(1f, PreviewLayout.pageWidthFraction(2.5f), 0f)
+        assertEquals(0.5f, PreviewLayout.pageWidthFraction(0.5f), 0f)
+        assertEquals(PageTransform.MIN_SCALE, PreviewLayout.pageWidthFraction(0.01f), 0f)
+
+        // The same portrait page is shorter at 50 %, so the vertical list shows more pages.
+        val pageAspect = 595f / 842f
+        val viewportWidth = 360f
+        val pageHeightAtFit = viewportWidth / pageAspect
+        val pageHeightAtHalf = viewportWidth * 0.5f / pageAspect
+        assertTrue(pageHeightAtHalf * 2f <= pageHeightAtFit + 0.001f)
+    }
+
     @Test fun fixedChromeAlwaysLeavesRoomForPages() {
         val density = 2.75f
         val usable = 800f * density

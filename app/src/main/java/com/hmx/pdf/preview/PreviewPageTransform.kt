@@ -28,7 +28,13 @@ data class PageTransform(
     ): PageTransform {
         val target = next.coerceIn(MIN_SCALE, MAX_SCALE)
         if (viewportWidth <= 0f || viewportHeight <= 0f) return copy(scale = target)
-        if (target <= 1.0001f) return PageTransform()
+        // At or below fit the page is centred and the document scrolls normally; there is no pan
+        // overflow to preserve. This also makes crossing back through 1.0 recentre cleanly.
+        if (target <= 1.0001f) return PageTransform(scale = target)
+        // Coming from a zoomed-out (re-laid-out) page there are no meaningful viewport offsets yet,
+        // so start the focal zoom from a centred page instead of inventing a large jump. Starting
+        // from fit still uses the normal focal maths.
+        if (scale < 0.9999f) return PageTransform(scale = target).bounded(viewportWidth, viewportHeight, pageWidth, pageHeight)
         // Focal-point zoom: the content point under the fingers stays under the fingers. Content is
         // drawn at `scale` about the viewport centre and then moved by the offset, so a point at
         // viewport distance `d` from the centre maps to `d * scale` — the offset has to absorb the
@@ -47,7 +53,7 @@ data class PageTransform(
         pageWidth: Float = viewportWidth,
         pageHeight: Float = viewportHeight
     ): PageTransform {
-        if (scale <= 1.0001f) return PageTransform(scale = 1f)
+        if (scale <= 1.0001f) return copy(offsetX = 0f, offsetY = 0f)
         return copy(offsetX = offsetX + dx, offsetY = offsetY + dy)
             .bounded(viewportWidth, viewportHeight, pageWidth, pageHeight)
     }
@@ -76,11 +82,17 @@ data class PageTransform(
         pageWidth: Float = viewportWidth,
         pageHeight: Float = viewportHeight
     ): PageTransform =
-        if (scale > 1.05f) PageTransform()
+        if (scale < 0.9999f || scale > 1.05f) PageTransform()
         else PageTransform().withScale(DOUBLE_TAP_SCALE, viewportWidth, viewportHeight, focusX, focusY, pageWidth, pageHeight)
 
-    /** True when the page is zoomed far enough that a drag should pan it rather than close the card. */
+    /** True when the page is zoomed in far enough that a drag should pan it rather than scroll. */
     val isZoomed: Boolean get() = scale > 1.0001f
+
+    /** True when the page is smaller than its fitted size and the list can show more pages. */
+    val isZoomedOut: Boolean get() = scale < 0.9999f
+
+    /** Width fraction a paged document should occupy at this scale (see [PreviewLayout]). */
+    val layoutScale: Float get() = scale.coerceIn(MIN_SCALE, 1f)
 
     /** Restored after a rotation: the same zoom, re-clamped to the new viewport. */
     fun rebound(oldWidth: Float, oldHeight: Float, newWidth: Float, newHeight: Float): PageTransform {
@@ -92,7 +104,11 @@ data class PageTransform(
     }
 
     companion object {
-        const val MIN_SCALE = 1f
+        /**
+         * Minimum displayed scale. 0.35 puts roughly three to four A4 pages in a phone-height
+         * viewport, matching the reference screenshot, without making text unreadably small.
+         */
+        const val MIN_SCALE = 0.35f
         const val MAX_SCALE = 6f
         const val DOUBLE_TAP_SCALE = 2.5f
 

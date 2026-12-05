@@ -74,25 +74,55 @@ holds 68 bitmaps and only rerenders when the visible window actually changes.
 - a page whose bitmap is not ready shows its white paper placeholder until the render lands.
 
 Header and footer remain siblings composed after the content layer, so document pixels never paint
-over the chrome. At rest, a one-finger vertical drag scrolls the page list; once the document is
-zoomed, the existing `PageTransform` pans it and list scrolling is disabled so the two gestures do
-not fight. Pinch, double-tap and pan still use the existing transform maths.
+over the chrome. At rest and while zoomed out, a one-finger vertical drag scrolls the page list; once
+the document is zoomed in, the existing `PageTransform` pans it and list scrolling is disabled so the
+two gestures do not fight. Pinch, double-tap and pan still use the existing transform maths.
 
 ### Height
 
-`CARD_HEIGHT_FRACTION` stays at **0.80** of the usable area (with the existing 320 dp minimum and
-720 dp maximum, status/navigation-bar insets and 12 dp margins). That is well above the requested
-~50 % and is bounded by the existing maximum so the card never leaves the usable area. The initial
-preview is no longer a small card: it is the same 80 % height as the earlier preview release, now
-filled with a scrollable page list.
+`CARD_HEIGHT_FRACTION` is **0.80**. The card uses `fillMaxHeight(0.80f)` inside a container that
+already applies `statusBarsPadding()`, `navigationBarsPadding()` and 12 dp margins, so the fraction
+is measured against the *usable* area rather than the raw display. The former
+`CARD_MAX_HEIGHT_DP = 720 dp` cap was removed: it silently reduced the card to roughly 72 % on a
+common 800 dp-tall phone and to ~60 % on taller/tablet windows, which is what made the preview look
+much smaller than the reference. The existing 320 dp minimum is kept only so a very small window
+still has room for both chrome bands.
+
+No fixed pixel height is used. The same 80 % rule therefore produces a proportionally larger card on
+every screen size, and the page viewport receives the card height minus the fixed header and footer.
+
+### Zoom in and zoom out
+
+A single existing `PageTransform` now models the whole 0.35×–6× range across PDF, Office (DOCX/PPTX/
+ODT/RTF…), images and the paged document list. No second gesture system or zoom UI was added.
+
+- `MIN_SCALE = 0.35`, `MAX_SCALE = 6`, double-tap target `2.5`. At 0.35 roughly three to four A4
+  pages fit in a phone-height viewport, matching the zoomed-out reference screenshot.
+- **Zoom in (scale > 1):** the full-width page list keeps its existing layout and the whole clipped
+  plane is enlarged with `graphicsLayer` (`scaleX/scaleY`, `translationX/translationY`). Vertical
+  list scrolling is disabled while zoomed and one-finger drag pans the enlarged content, including
+  horizontal panning when the page is wider than the viewport.
+- **Zoom out (scale < 1):** `PreviewLayout.pageWidthFraction(scale)` shrinks the *laid-out* page
+  width (`fillMaxWidth(fraction)`), so page height shrinks with the same aspect ratio and the
+  `LazyColumn` genuinely composes more pages into the viewport. The bitmap is not stretched or
+  downsampled: the same raster is simply drawn at a smaller scale. Page gaps shrink by the same
+  fraction so the document keeps its visual rhythm.
+- **At fit (scale = 1):** pages are full width and centred, exactly as before.
+- Offsets are cleared whenever the scale reaches fit or below, so crossing 1.0 in either direction
+  recentres cleanly instead of leaving a stale pan. Panning while zoomed out is ignored; the list
+  performs the scrolling.
+- Pinch uses the existing `previewTransformGestures`; when zoomed out the list keeps single-finger
+  scrolling and multi-touch pinch still reaches the transform.
+- The displayed scale is real, not a resolution change: page rendering width is independent of the
+  gesture, so zooming back in never reveals a pre-shrunk bitmap.
 
 ## Format behaviour
 
 | Input | Behaviour |
 | --- | --- |
-| PDF | All pages in order, scrollable, lazily rendered, zoom/pan preserved. |
-| DOCX / XLSX / PPTX / ODT / RTF (Office) | Converted to PDF as before, then the same multi-page scrollable pipeline. |
-| Images | Unchanged single decoded bitmap, fitted and zoomable. |
+| PDF | All pages in order, scrollable, lazily rendered, zoom in/out/pan preserved. |
+| DOCX / XLSX / PPTX / ODT / RTF (Office) | Converted to PDF as before, then the same multi-page scrollable and zoomable pipeline; the XLSX conversion/rendering model is unchanged. |
+| Images | Unchanged single decoded bitmap, fitted and zoomable in and out through the same transform. |
 | TXT / CSV / Markdown | Unchanged bounded text view. |
 | Unsupported / encrypted / oversized | Unchanged `Problem` states with the same messages. |
 
@@ -121,11 +151,18 @@ Added `app/src/test/java/com/hmx/pdf/preview/PreviewPagingTest.kt`:
 - tall-scan raster cap and minimum-width guard;
 - reserved page metadata in `PreviewState.Ready` (padding-free JVM state);
 - fixed 80 % height, at-least-half-of-usable-space check, and positive page viewport after both
-  chrome bands.
+  chrome bands;
+- 80 % height follows 560–1200 dp usable heights with no fixed cap, and a tablet-height card is
+  taller than the removed 720 dp maximum;
+- zoomed-out pages use a smaller width fraction, halving a portrait page height at 50 %, while
+  zoom-in keeps the full-width plane.
 
-Existing `PreviewContractTest` height, chrome, zoom, pan, double-tap, failure and format tests are
-unchanged. The Android build, lint, unit-test, Debug and Release CI jobs remain the compile/runtime
-gate; no existing test was weakened.
+`PreviewContractTest` now asserts the new intentional zoom-out contract instead of the old
+clamp-at-fit behaviour: 0.35× minimum, centred offsets at/below fit, ignored pan while zoomed out,
+no jump when zooming back in, returning to fit clearing offsets, and double-tap from zoomed out
+restoring the fitted page. Existing focal-pinch, bound, double-tap, chrome, failure and format tests
+are unchanged. The Android build, lint, unit-test, Debug and Release CI jobs remain the
+compile/runtime gate; no test was removed.
 
 ## CI
 
@@ -162,12 +199,16 @@ The first CI attempt also exposed two branch-integration issues, not preview reg
 ## Limitations
 
 - No physical Android device was attached to this environment and no sample PDF/DOCX/XLSX/PPTX was
-  available, so scroll/pinch behaviour on hardware is covered by compile, lint and JVM tests rather
-  than manual screenshots.
+  available, so height/scroll/pinch behaviour on hardware is covered by compile, lint and JVM tests
+  rather than manual screenshots.
 - Local Gradle execution is blocked by the sandbox's incomplete/mismatched Build Tools installation
   (`build-tools;36.1.0`); GitHub Actions installs the real SDK.
 - The release base did not contain Quick Preview, so the previously reviewed preview commits were
   cherry-picked onto this branch before the multipage work.
-- Zoom scales the current page-list viewport rather than re-laying out every page at the new scale;
-  zoom out before scrolling to a distant page. Normal reading at 100 % scrolls all pages.
+- Zoom-out re-lays out the `LazyColumn` as the scale changes, which is what makes multiple pages fit.
+  Compose keeps only the visible pages composed, so this stays cheap, but a pinch that starts while
+  scrolled deep into a long document can shift the scroll anchor by a fraction of one page. Reading
+  at 100 % and scrolling work exactly as before.
+- Pinch/pan at 0.35×–6× and the 80 % height were validated by JVM maths tests and the Android
+  build/lint gates, not by on-device screenshots.
 

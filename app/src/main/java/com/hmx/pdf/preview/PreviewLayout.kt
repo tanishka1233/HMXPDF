@@ -30,16 +30,31 @@ object PreviewLayout {
     const val MENU_END_GAP_DP = 12f
 
     const val CARD_MAX_WIDTH_DP = 640f
-    const val CARD_MAX_HEIGHT_DP = 720f
     const val CARD_WIDTH_FRACTION = 0.94f
+
+    /**
+     * Initial card height as a fraction of the usable area (screen minus status/navigation bars and
+     * the card's own margins). Responsive by construction: there is deliberately no fixed maximum,
+     * so the card tracks the available height on phones, foldables and tablets alike.
+     */
     const val CARD_HEIGHT_FRACTION = 0.80f
     const val CARD_MIN_HEIGHT_DP = 320f
 
-    /** The card never takes the whole screen: the caller stays visible above it. */
-    const val CARD_HEIGHT_OF_SCREEN = 0.84f
-
     /** Bottom inset between the card and the navigation bar, as in the app's sheets. */
     const val CARD_SCREEN_MARGIN_DP = 10f
+
+    /** Height the card should take from [usableHeightPx] (already inset and padded). */
+    fun cardHeightPx(usableHeightPx: Float): Float =
+        (usableHeightPx * CARD_HEIGHT_FRACTION).coerceAtLeast(0f)
+
+    /**
+     * The fraction of the list width one page occupies at [scale]. Zooming in keeps the existing
+     * full-width page (the plane is transformed by graphicsLayer); zooming out shrinks the laid-out
+     * page so the `LazyColumn` genuinely fits more pages on screen instead of only shrinking the
+     * current viewport.
+     */
+    fun pageWidthFraction(scale: Float): Float =
+        scale.coerceIn(PageTransform.MIN_SCALE, 1f)
 
     /** Vertical space the page may use at rest: the card minus both chrome bands. */
     fun safeViewportHeightPx(cardHeightPx: Float, density: Float): Float {

@@ -69,11 +69,47 @@ class PreviewContractTest {
         assertEquals(PageTransform(), page)
     }
 
-    @Test fun zoomOutReturnsPageToItsFittedPosition() {
-        val fitted = PageTransform()
-        val zoomed = fitted.withScale(3f, 400f, 600f, 180f, 240f)
-        val restored = zoomed.withScale(0.2f, 400f, 600f, 180f, 240f)
-        assertEquals(PageTransform(), restored)
+    @Test fun zoomOutClampsToTheMinimumAndKeepsThePageCentred() {
+        val zoomed = PageTransform().withScale(3f, 400f, 600f, 180f, 240f)
+        val zoomedOut = zoomed.withScale(0.01f, 400f, 600f, 180f, 240f)
+        assertEquals(PageTransform.MIN_SCALE, zoomedOut.scale, 0f)
+        assertEquals(0f, zoomedOut.offsetX, 0f)
+        assertEquals(0f, zoomedOut.offsetY, 0f)
+        assertFalse(zoomedOut.isZoomed)
+        assertTrue(zoomedOut.isZoomedOut)
+        // Zooming back to fit always restores the exact centred page.
+        assertEquals(PageTransform(), zoomedOut.withScale(1f, 400f, 600f, 180f, 240f))
+    }
+
+    @Test fun zoomOutActuallyShrinksTheLaidOutPage() {
+        val half = PageTransform().withScale(0.5f, 400f, 600f, 200f, 300f)
+        assertEquals(0.5f, half.scale, 0f)
+        assertEquals(0.5f, half.layoutScale, 0f)
+        assertEquals(0.5f, PreviewLayout.pageWidthFraction(half.scale), 0f)
+        // Zoom-in keeps the existing full-width plane; the transform handles the enlargement.
+        assertEquals(1f, PreviewLayout.pageWidthFraction(2.5f), 0f)
+    }
+
+    @Test fun panningWhileZoomedOutDoesNotCreateOffsets() {
+        val panned = PageTransform(scale = 0.5f, offsetX = 12f, offsetY = -8f)
+            .pannedBy(120f, -90f, 400f, 600f)
+        assertEquals(0f, panned.offsetX, 0f)
+        assertEquals(0f, panned.offsetY, 0f)
+        assertEquals(0.5f, panned.scale, 0f)
+    }
+
+    @Test fun zoomingInFromZoomedOutStartsCentredWithoutAJump() {
+        val zoomedOut = PageTransform().withScale(0.35f, 400f, 600f, 390f, 10f)
+        val zoomedIn = zoomedOut.withScale(2f, 400f, 600f, 390f, 10f)
+        assertEquals(2f, zoomedIn.scale, 0f)
+        assertTrue(zoomedIn.isZoomed)
+        assertTrue(zoomedIn.offsetX <= 200f)
+        assertTrue(zoomedIn.offsetY <= 300f)
+    }
+
+    @Test fun doubleTapFromZoomedOutReturnsToFit() {
+        val zoomedOut = PageTransform().withScale(0.5f, 400f, 600f, 200f, 300f)
+        assertEquals(PageTransform(), zoomedOut.toggledAt(200f, 300f, 400f, 600f))
     }
 
     @Test fun doubleTapZoomsAtTappedPointAndSecondTapFits() {
