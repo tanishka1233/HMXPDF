@@ -224,8 +224,10 @@ val pinnedReleaseCertSha256: String? = (findProperty("hmxpdf.releaseCertSha256")
     ?.lowercase()
     ?.takeIf { it.isNotEmpty() }
 
-// Resolve the keystore path at configuration time so the task action does not touch Project
-// state, which keeps the task compatible with Gradle's configuration cache.
+// Resolve paths at configuration time so the task action does not touch Project state. Passwords
+// are deliberately not captured: they are read from the environment or key.properties when the
+// task runs, so they never enter Gradle's configuration-cache file.
+val rootDirForVerification: File = rootDir
 val releaseStoreFileForVerification: File? = releaseStoreFilePath?.let { rootProject.file(it) }
 
 val verifyReleaseKey = tasks.register("verifyReleaseKey") {
@@ -244,12 +246,28 @@ val verifyReleaseKey = tasks.register("verifyReleaseKey") {
                 "No pinned release certificate fingerprint. Set hmxpdf.releaseCertSha256 in " +
                     "gradle.properties before building a release artifact."
             )
+        // Read credentials at execution time. They must not be captured by the configuration
+        // cache, which serializes task state to disk.
+        val localProperties = Properties().apply {
+            val file = File(rootDirForVerification, "key.properties")
+            if (file.isFile) file.inputStream().use { load(it) }
+        }
+        fun credential(property: String, envKey: String): String? =
+            localProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+                ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
         val storeFile = releaseStoreFileForVerification
+            ?: credential("storeFile", "CLEARPDF_UPLOAD_STORE_FILE")
+                ?.let { File(rootDirForVerification, it) }
             ?: throw GradleException("Release keystore path is not configured.")
         if (!storeFile.isFile) {
             throw GradleException("Release keystore not found at the configured path.")
         }
-        val password = releaseStorePassword!!.toCharArray()
+        val alias = credential("keyAlias", "CLEARPDF_UPLOAD_KEY_ALIAS")
+            ?: throw GradleException("Release key alias is not configured.")
+        val password = credential("storePassword", "CLEARPDF_UPLOAD_STORE_PASSWORD")
+            ?.toCharArray()
+            ?: throw GradleException("Release keystore password is not configured.")
         fun open(type: String): KeyStore {
             val store = KeyStore.getInstance(type)
             storeFile.inputStream().use { store.load(it, password) }
@@ -264,7 +282,7 @@ val verifyReleaseKey = tasks.register("verifyReleaseKey") {
         } finally {
             password.fill('\u0000')
         }
-        val certificate = keyStore.getCertificate(releaseKeyAlias!!)
+        val certificate = keyStore.getCertificate(alias)
             ?: throw GradleException("Release keystore has no certificate for the configured key alias.")
         val actual = MessageDigest.getInstance("SHA-256")
             .digest(certificate.encoded)
