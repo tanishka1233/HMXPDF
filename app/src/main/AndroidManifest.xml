@@ -217,10 +217,8 @@
             android:foregroundServiceType="dataSync" />
 
         <!-- Local-content WebViews block external loads. URL-to-PDF intentionally loads the
-             address entered by the user. Disable Safe Browsing lookups and WebView metrics. -->
-        <meta-data
-            android:name="android.webkit.WebView.EnableSafeBrowsing"
-            android:value="false" />
+             address entered by the user, so Safe Browsing stays enabled (the platform default)
+             to warn about malicious pages. WebView metrics remain opted out. -->
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"
             android:value="true" />

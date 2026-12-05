@@ -3,6 +3,7 @@ package com.hmx.pdf.util
 import android.content.Context
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,6 +42,11 @@ object HtmlToPdfConverter {
             domStorageEnabled = true
             loadWithOverviewMode = true
             useWideViewPort = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // User-entered URLs are the one flow that loads remote content. Keep the platform
+                // Safe Browsing check on so malicious pages are warned about or blocked.
+                safeBrowsingEnabled = true
+            }
         }
         // JS-heavy pages need a longer settle before the layout is stable enough to snapshot.
         finishOnLoad(webView, context, outputUri, settleMs = 900, offline = false, onDone)
