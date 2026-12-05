@@ -167,22 +167,28 @@ compile/runtime gate; no test was removed.
 ## CI
 
 Implementation validated by:
-- <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (commit `853867e`)
-- <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (commit `0a9990c`; later commits touch this report only)
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478> (commit `50aa457`, height + zoom-out change)
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (earlier multi-page work, commit `0a9990c`)
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (earlier multi-page work, commit `853867e`)
 
-All jobs passed in both runs:
+All jobs passed in run `47488957478`:
 
-- `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (435 JVM tests,
-  0 failures, 42 skipped), `lintPlayDebug`, and `assemblePlayDebug`.
-- `release` — signed `assemblePlayRelease` + `bundlePlayRelease`, signature/certificate
-  verification, release APK and bundle upload.
+- `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (`BUILD SUCCESSFUL`;
+  the preview contract/paging tests include the new height and zoom-out cases), `lintPlayDebug`
+  (`BUILD SUCCESSFUL`, 29 warnings/3 hints remaining, baseline-filtered), and
+  `assemblePlayDebug` (`BUILD SUCCESSFUL`).
+- `release` — signed `assemblePlayRelease` + `bundlePlayRelease` (`BUILD SUCCESSFUL`), with every
+  APK/AAB signature verified against the release keystore and both artifacts uploaded.
 - `release-guard` — release tasks still reject missing signing.
 
-Artifacts from run `47471011822`:
+Artifacts from run `47488957478`:
 
-- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912455727>
-- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912157705>
-- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912465420>
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15919722709>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15920072075>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15920002241>
+
+Earlier multi-page artifacts are in run `47471011822`: Debug `15912455727`, Release APK
+`15912157705`, Release AAB `15912465420`.
 
 The workflow is `.github/workflows/android.yml`. The feature branch is built with
 `workflow_dispatch`; no release is published, and app ID/package/signing/version are unchanged.
@@ -201,8 +207,8 @@ The first CI attempt also exposed two branch-integration issues, not preview reg
 - No physical Android device was attached to this environment and no sample PDF/DOCX/XLSX/PPTX was
   available, so height/scroll/pinch behaviour on hardware is covered by compile, lint and JVM tests
   rather than manual screenshots.
-- Local Gradle execution is blocked by the sandbox's incomplete/mismatched Build Tools installation
-  (`build-tools;36.1.0`); GitHub Actions installs the real SDK.
+- Local Gradle/APK builds are deliberately not run on this constrained device; GitHub Actions is the
+  only build gate and installs the real SDK.
 - The release base did not contain Quick Preview, so the previously reviewed preview commits were
   cherry-picked onto this branch before the multipage work.
 - Zoom-out re-lays out the `LazyColumn` as the scale changes, which is what makes multiple pages fit.
