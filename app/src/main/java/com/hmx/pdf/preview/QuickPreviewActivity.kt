@@ -121,7 +121,9 @@ class QuickPreviewActivity : ComponentActivity() {
                         onOpen = { launchFull(animate = true) },
                         onShare = ::shareCurrent,
                         onSave = ::saveCurrent,
-                        onOpenWith = ::openWithCurrent
+                        onOpenWith = ::openWithCurrent,
+                        onRenderPage = viewModel::renderPage,
+                        onViewportChanged = viewModel::onViewportChanged
                     )
                 }
             }

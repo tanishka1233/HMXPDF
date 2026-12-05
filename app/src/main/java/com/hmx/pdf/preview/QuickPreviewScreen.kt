@@ -12,16 +12,22 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +36,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,7 +70,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +84,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -104,7 +116,9 @@ fun QuickPreviewScreen(
     onOpen: () -> Unit,
     onShare: () -> Unit,
     onSave: () -> Unit,
-    onOpenWith: () -> Unit
+    onOpenWith: () -> Unit,
+    onRenderPage: (Int, Int) -> Unit = { _, _ -> },
+    onViewportChanged: (Int, Int, Int) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -138,7 +152,8 @@ fun QuickPreviewScreen(
     }
     LaunchedEffect(Unit) { appear.animateTo(1f, tween(340, easing = FastOutSlowInEasing)) }
     LaunchedEffect(state) {
-        val bitmap = (state as? PreviewState.Ready)?.bitmap
+        val ready = state as? PreviewState.Ready
+        val bitmap = ready?.pageBitmaps?.get(0) ?: ready?.bitmap
         if (bitmap != null && !bitmap.isRecycled) {
             val sample = BitmapLuminance.sample(bitmap)
             glass.update(sample, PreviewGlassTint.isLightBackdrop(sample, glass.onLight), true)
@@ -157,7 +172,8 @@ fun QuickPreviewScreen(
         )
 
         Box(
-            Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
             val cardShape = RoundedCornerShape(PreviewLayout.CARD_CORNER_DP.dp)
@@ -180,9 +196,41 @@ fun QuickPreviewScreen(
                 val cardWidthPx = constraints.maxWidth.toFloat()
                 val cardHeightPx = constraints.maxHeight.toFloat()
                 val backdrop = remember { emptyBackdrop() }
-                val page = (state as? PreviewState.Ready)?.bitmap
-                var transform by remember(state) { mutableStateOf(PageTransform()) }
+                val ready = state as? PreviewState.Ready
+                val page = ready?.pageBitmaps?.get(0) ?: ready?.bitmap
+                val pageCount = ready?.pageCount ?: 0
+                val paged = ready != null &&
+                    (ready.kind == PreviewKind.PDF || ready.kind == PreviewKind.OFFICE) &&
+                    pageCount > 0
+                val documentKey = remember(ready?.name, ready?.mimeType, ready?.kind) {
+                    "${ready?.name}|${ready?.mimeType}|${ready?.kind}"
+                }
+                var transform by remember(documentKey) { mutableStateOf(PageTransform()) }
                 var viewport by remember { mutableStateOf(Offset.Zero) }
+                val listState = remember(documentKey) { LazyListState() }
+                val renderWidthPx = (cardWidthPx - with(density) { 20.dp.toPx() })
+                    .toInt().coerceAtLeast(1)
+                val chromeHeightPx = with(density) {
+                    (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
+                }
+                val safeHeight = (cardHeightPx - chromeHeightPx).coerceAtLeast(1f)
+                val fitW = PageTransform.fittedWidth(
+                    cardWidthPx, safeHeight,
+                    page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
+                )
+                val fitH = PageTransform.fittedHeight(
+                    cardWidthPx, safeHeight,
+                    page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
+                )
+                // A paged document is one full-size scroll plane; a single image keeps its fitted box.
+                val gesturePageW = rememberUpdatedState(if (paged) cardWidthPx else fitW)
+                val gesturePageH = rememberUpdatedState(if (paged) cardHeightPx else fitH)
+                val latestTransform = rememberUpdatedState(transform)
+                val contentKey = when (state) {
+                    is PreviewState.Loading -> "loading"
+                    is PreviewState.Ready -> "ready:${state.kind}:${state.name}"
+                    is PreviewState.Problem -> "problem:${state.kind}"
+                }
                 PreviewGlassLayer(
                     backdrop = backdrop,
                     modifier = Modifier.fillMaxSize(),
@@ -200,83 +248,88 @@ fun QuickPreviewScreen(
                                         }
                                         viewport = next
                                     }
-                                    .pointerInput(state, viewport) {
+                                    .pointerInput(documentKey, viewport) {
                                         detectTapGestures(onDoubleTap = { point ->
-                                            val safeHeight = (size.height - with(density) {
-                                                (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
-                                            }).coerceAtLeast(1f)
-                                            val fw = PageTransform.fittedWidth(size.width.toFloat(), safeHeight, page?.width ?: size.width, page?.height ?: size.height)
-                                            val fh = PageTransform.fittedHeight(size.width.toFloat(), safeHeight, page?.width ?: size.width, page?.height ?: size.height)
-                                            transform = transform.toggledAt(point.x, point.y, size.width.toFloat(), size.height.toFloat(), fw, fh)
+                                            transform = transform.toggledAt(
+                                                point.x, point.y,
+                                                size.width.toFloat(), size.height.toFloat(),
+                                                gesturePageW.value, gesturePageH.value
+                                            )
                                         })
                                     }
-                                    .pointerInput(state, viewport) {
-                                        detectTransformGestures { centroid, pan, zoom, _ ->
-                                            val safeHeight = (size.height - with(density) {
-                                                (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
-                                            }).coerceAtLeast(1f)
-                                            val pageWidth = PageTransform.fittedWidth(size.width.toFloat(), safeHeight, page?.width ?: size.width, page?.height ?: size.height)
-                                            val pageHeight = PageTransform.fittedHeight(size.width.toFloat(), safeHeight, page?.width ?: size.width, page?.height ?: size.height)
-                                            val next = transform.withScale(
-                                                transform.scale * zoom,
-                                                size.width.toFloat(), size.height.toFloat(),
-                                                centroid.x, centroid.y, pageWidth, pageHeight
-                                            )
-                                            transform = next.pannedBy(pan.x, pan.y, size.width.toFloat(), size.height.toFloat(), pageWidth, pageHeight)
-                                        }
+                                    .pointerInput(documentKey, viewport) {
+                                        previewTransformGestures(
+                                            transform = { latestTransform.value },
+                                            onGesture = { centroid, pan, zoom, w, h ->
+                                                val next = latestTransform.value.withScale(
+                                                    latestTransform.value.scale * zoom,
+                                                    w, h, centroid.x, centroid.y,
+                                                    gesturePageW.value, gesturePageH.value
+                                                )
+                                                transform = next.pannedBy(
+                                                    pan.x, pan.y, w, h,
+                                                    gesturePageW.value, gesturePageH.value
+                                                )
+                                            }
+                                        )
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 AnimatedContent(
-                                    targetState = state,
+                                    targetState = contentKey,
                                     modifier = Modifier.fillMaxSize(),
                                     transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
                                     label = "previewContent"
-                                ) { current ->
-                                    when (current) {
-                                        is PreviewState.Loading -> LoadingBody(LiquidGlassColors.secondary(isDark))
-                                        is PreviewState.Ready -> when {
-                                            current.bitmap != null -> {
-                                                val image = remember(current.bitmap) { current.bitmap.asImageBitmap() }
-                                                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                                    val safeHeight = (with(density) { maxHeight.toPx() } - with(density) {
-                                                        (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
-                                                    }).coerceAtLeast(1f)
-                                                    val widthPx = with(density) { maxWidth.toPx() }
-                                                    val fitW = PageTransform.fittedWidth(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
-                                                    val fitH = PageTransform.fittedHeight(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
-                                                    Image(
-                                                        image, current.name,
-                                                        Modifier.size(with(density) { fitW.toDp() }, with(density) { fitH.toDp() })
-                                                            .graphicsLayer {
-                                                                scaleX = transform.scale
-                                                                scaleY = transform.scale
-                                                                translationX = transform.offsetX
-                                                                translationY = transform.offsetY
-                                                            },
-                                                        contentScale = ContentScale.Fit
-                                                    )
+                                ) { key ->
+                                    when {
+                                        key == "loading" -> LoadingBody(LiquidGlassColors.secondary(isDark))
+                                        key.startsWith("problem:") -> ProblemBody(
+                                            (state as? PreviewState.Problem)?.kind ?: PreviewFailureKind.OTHER,
+                                            glass.ink, glass.inkSoft
+                                        )
+                                        else -> {
+                                            val current = state as? PreviewState.Ready
+                                            when {
+                                                current == null -> LoadingBody(LiquidGlassColors.secondary(isDark))
+                                                paged -> PagedPreviewBody(
+                                                    state = current,
+                                                    listState = listState,
+                                                    transform = transform,
+                                                    renderWidthPx = renderWidthPx,
+                                                    onRenderPage = onRenderPage,
+                                                    onViewportChanged = onViewportChanged,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                current.bitmap != null -> {
+                                                    val image = remember(current.bitmap) { current.bitmap.asImageBitmap() }
+                                                    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                                        val safeHeight = (with(density) { maxHeight.toPx() } - with(density) {
+                                                            (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
+                                                        }).coerceAtLeast(1f)
+                                                        val widthPx = with(density) { maxWidth.toPx() }
+                                                        val fitW = PageTransform.fittedWidth(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
+                                                        val fitH = PageTransform.fittedHeight(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
+                                                        Image(
+                                                            image, current.name,
+                                                            Modifier.size(with(density) { fitW.toDp() }, with(density) { fitH.toDp() })
+                                                                .graphicsLayer {
+                                                                    scaleX = transform.scale
+                                                                    scaleY = transform.scale
+                                                                    translationX = transform.offsetX
+                                                                    translationY = transform.offsetY
+                                                                },
+                                                            contentScale = ContentScale.Fit
+                                                        )
+                                                    }
                                                 }
+                                                current.text != null -> TextBody(current.text, current.textTruncated, isDark, glass.ink, glass.inkSoft)
+                                                else -> LoadingBody(LiquidGlassColors.secondary(isDark))
                                             }
-                                            current.text != null -> TextBody(current.text, current.textTruncated, isDark, glass.ink, glass.inkSoft)
-                                            else -> LoadingBody(LiquidGlassColors.secondary(isDark))
                                         }
-                                        is PreviewState.Problem -> ProblemBody(current.kind, glass.ink, glass.inkSoft)
                                     }
                                 }
                             }
                         }
-                        val safeHeight = (cardHeightPx - with(density) {
-                            (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
-                        }).coerceAtLeast(1f)
-                        val fitW = PageTransform.fittedWidth(
-                            cardWidthPx, safeHeight,
-                            page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
-                        )
-                        val fitH = PageTransform.fittedHeight(
-                            cardWidthPx, safeHeight,
-                            page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
-                        )
                         LaunchedEffect(page, transform, viewport) {
                             if (page != null && !page.isRecycled && viewport.x > 0f && viewport.y > 0f) {
                                 val measured = BitmapLuminance.sampleUnderBands(
@@ -339,6 +392,137 @@ fun QuickPreviewScreen(
                 )
             }
         }
+    }
+}
+
+/**
+ * The scrollable document plane. Pages reserve their natural aspect ratio from [PreviewState.Ready.pageSizes]
+ * before their raster arrives, so the list never jumps and a 68-page PDF can be scrolled at once while
+ * only the visible pages and one neighbour on each side keep bitmaps.
+ *
+ * At rest the list owns vertical drags. Once the page is zoomed the list stops scrolling and the same
+ * transform that already drives single pages pans the whole plane, so pinch/pan semantics are unchanged.
+ */
+@Composable
+private fun PagedPreviewBody(
+    state: PreviewState.Ready,
+    listState: LazyListState,
+    transform: PageTransform,
+    renderWidthPx: Int,
+    onRenderPage: (Int, Int) -> Unit,
+    onViewportChanged: (Int, Int, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val count = (state.pageCount ?: 0).coerceAtLeast(0)
+    val zoomed = transform.isZoomed
+
+    LaunchedEffect(state.name, state.kind, count, renderWidthPx) {
+        if (count > 0) onRenderPage(0, renderWidthPx)
+    }
+    LaunchedEffect(listState, count, renderWidthPx) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull()?.index
+            val last = info.visibleItemsInfo.lastOrNull()?.index
+            if (first == null || last == null) null else first to last
+        }
+            .distinctUntilChanged()
+            .collect { range ->
+                if (range != null) onViewportChanged(range.first, range.second, renderWidthPx)
+            }
+    }
+
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize()
+            .graphicsLayer {
+                if (zoomed) {
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    translationX = transform.offsetX
+                    translationY = transform.offsetY
+                }
+            },
+        contentPadding = PaddingValues(
+            start = 10.dp,
+            top = PreviewLayout.HEADER_HEIGHT_DP.dp + 10.dp,
+            end = 10.dp,
+            bottom = PreviewLayout.FOOTER_HEIGHT_DP.dp + 10.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        userScrollEnabled = !zoomed
+    ) {
+        items(count) { index ->
+            PreviewPage(
+                state = state,
+                index = index,
+                renderWidthPx = renderWidthPx,
+                onRenderPage = onRenderPage
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewPage(
+    state: PreviewState.Ready,
+    index: Int,
+    renderWidthPx: Int,
+    onRenderPage: (Int, Int) -> Unit
+) {
+    val size = state.pageSizes.getOrNull(index)
+    val aspect = size?.aspect ?: (1f / 1.414f)
+    val bitmap = state.pageBitmaps[index]?.takeIf { !it.isRecycled }
+    Box(
+        Modifier.fillMaxWidth()
+            .aspectRatio(aspect)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White)
+    ) {
+        if (bitmap != null) {
+            val image = remember(bitmap) { bitmap.asImageBitmap() }
+            Image(
+                image,
+                contentDescription = state.name,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            LaunchedEffect(index, renderWidthPx) { onRenderPage(index, renderWidthPx) }
+        }
+    }
+}
+
+/**
+ * Pinch/pan that cooperates with vertical scrolling: a single finger at rest belongs to the page list,
+ * every other gesture belongs to the zoom transform. Multi-touch is tracked for the whole gesture so a
+ * pinch that loses a finger keeps panning instead of suddenly scrolling the document.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewTransformGestures(
+    transform: () -> PageTransform,
+    onGesture: (centroid: Offset, pan: Offset, zoom: Float, width: Float, height: Float) -> Unit
+) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var multiTouch = false
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } > 1) multiTouch = true
+            val pan = event.calculatePan()
+            val zoom = event.calculateZoom()
+            if (multiTouch || transform().isZoomed) {
+                if (pan != Offset.Zero || zoom != 1f) {
+                    onGesture(
+                        event.calculateCentroid(useCurrent = true),
+                        pan,
+                        zoom,
+                        size.width.toFloat(),
+                        size.height.toFloat()
+                    )
+                    event.changes.forEach { if (it.pressed) it.consume() }
+                }
+            }
+        } while (event.changes.any { it.pressed })
     }
 }
 
@@ -459,64 +643,10 @@ private fun MenuRow(icon: ImageVector, text: String, ink: Color, onClick: () -> 
 }
 
 @Composable
-private fun PreviewBody(state: PreviewState, isDark: Boolean, glass: PreviewGlassState, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-        when (state) {
-            is PreviewState.Loading -> LoadingBody(LiquidGlassColors.secondary(isDark))
-            is PreviewState.Ready -> when {
-                state.bitmap != null -> ZoomablePage(state.bitmap, state.name)
-                state.text != null -> TextBody(state.text, state.textTruncated, isDark, glass.ink, glass.inkSoft)
-                else -> LoadingBody(LiquidGlassColors.secondary(isDark))
-            }
-            is PreviewState.Problem -> ProblemBody(state.kind, glass.ink, glass.inkSoft)
-        }
-    }
-}
-
-@Composable
 private fun LoadingBody(sub: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         CircularProgressIndicator(Modifier.size(30.dp), color = LiquidGlassColors.Blue, strokeWidth = 3.dp)
         BasicText(stringResource(R.string.quick_preview_loading), style = TextStyle(sub, 13.sp, FontWeight.Medium))
-    }
-}
-
-@Composable
-private fun ZoomablePage(bitmap: android.graphics.Bitmap, name: String) {
-    var transform by remember(bitmap) { mutableStateOf(PageTransform()) }
-    var viewport by remember(bitmap) { mutableStateOf(Offset.Zero) }
-    val image = remember(bitmap) { bitmap.asImageBitmap() }
-    val density = LocalDensity.current
-    BoxWithConstraints(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(Color.White)
-            .onGloballyPositioned {
-                val next = Offset(it.size.width.toFloat(), it.size.height.toFloat())
-                if (viewport.x > 0f && viewport.y > 0f && viewport != next) {
-                    transform = transform.rebound(viewport.x, viewport.y, next.x, next.y)
-                }
-                viewport = next
-            }
-            .pointerInput(bitmap) {
-                detectTapGestures(onDoubleTap = { point -> transform = transform.toggledAt(point.x, point.y, size.width.toFloat(), size.height.toFloat()) })
-            }
-            .pointerInput(bitmap) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val next = transform.withScale(transform.scale * zoom, size.width.toFloat(), size.height.toFloat(), centroid.x, centroid.y)
-                    transform = next.pannedBy(pan.x, pan.y, size.width.toFloat(), size.height.toFloat())
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        val widthPx = with(density) { maxWidth.toPx() }
-        val heightPx = with(density) { maxHeight.toPx() }
-        val fitW = PageTransform.fittedWidth(widthPx, heightPx, bitmap.width, bitmap.height)
-        val fitH = PageTransform.fittedHeight(widthPx, heightPx, bitmap.width, bitmap.height)
-        Image(
-            image, name,
-            Modifier.size(with(density) { fitW.toDp() }, with(density) { fitH.toDp() })
-                .graphicsLayer { scaleX = transform.scale; scaleY = transform.scale; translationX = transform.offsetX; translationY = transform.offsetY },
-            contentScale = ContentScale.Fit
-        )
     }
 }
 

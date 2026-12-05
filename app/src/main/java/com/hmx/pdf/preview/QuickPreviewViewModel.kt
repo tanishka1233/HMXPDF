@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Loads one Quick Preview document off the main thread and keeps the page bitmap alive across
@@ -44,14 +47,26 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
     private var loadedKey: String? = null
     private var lastRequest: PreviewRequest? = null
 
+    /** The live PDF renderer and document, shared by every lazily rendered preview page. */
+    private var viewer: PdfViewerImpl? = null
+    private var document: PdfDocument? = null
+    private val ownedFiles = mutableListOf<File>()
+    private val pageJobs = HashMap<Int, Job>()
+    private val pendingWidths = HashMap<Int, Int>()
+    private val renderedWidths = HashMap<Int, Int>()
+    private val renderLock = Mutex()
+    private var loadGeneration = 0
+
     fun load(request: PreviewRequest) {
         val key = "${request.uri}|${request.mimeType}|${request.itemCount}"
         if (key == loadedKey) return
         loadedKey = key
         lastRequest = request
+        val generation = ++loadGeneration
         job?.cancel()
+        releaseSession()
         _state.value = PreviewState.Loading(request.nameHint)
-        job = viewModelScope.launch(Dispatchers.IO) { runLoad(request, key) }
+        job = viewModelScope.launch(Dispatchers.IO) { runLoad(request, key, generation) }
     }
 
     fun retry() {
@@ -60,7 +75,7 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         load(request)
     }
 
-    private suspend fun runLoad(request: PreviewRequest, key: String) {
+    private suspend fun runLoad(request: PreviewRequest, key: String, generation: Int) {
         val app = getApplication<Application>()
         val uri = Uri.parse(request.uri)
         var displayName = PreviewFileNames.sanitize(request.nameHint, "document")
@@ -74,17 +89,17 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
 
             val mime = request.mimeType ?: runCatching { app.contentResolver.getType(uri) }.getOrNull()
             when (PreviewKindResolver.kindOf(displayName, mime)) {
-                PreviewKind.PDF -> loadPdf(app, uri, displayName, displaySize, mime)
+                PreviewKind.PDF -> loadPdf(app, uri, displayName, displaySize, mime, generation)
                 PreviewKind.IMAGE -> loadImage(app, uri, displayName, displaySize, mime)
                 PreviewKind.TEXT -> loadText(app, uri, displayName, displaySize, mime)
-                PreviewKind.OFFICE -> loadOffice(app, uri, displayName, displaySize, mime)
+                PreviewKind.OFFICE -> loadOffice(app, uri, displayName, displaySize, mime, generation)
                 PreviewKind.UNSUPPORTED ->
                     publishProblem(displayName, displaySize, PreviewFailureKind.UNSUPPORTED, null)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            if (job?.isActive == false) return
+            if (job?.isActive == false || generation != loadGeneration) return
             val kind = PreviewErrors.classify(failure)
             Log.w("QuickPreview", "Preview failed for $key (${failure.javaClass.simpleName})", failure)
             publishProblem(displayName, displaySize, kind, failure.message)
@@ -93,19 +108,20 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
 
     // ── PDF ──────────────────────────────────────────────────────────────────
 
-    private fun loadPdf(
+    private suspend fun loadPdf(
         app: Application,
         uri: Uri,
         name: String,
         size: Long,
-        mime: String?
+        mime: String?,
+        generation: Int
     ) {
         val viewer = PdfViewerImpl()
-        var document: PdfDocument? = null
+        var openedDoc: PdfDocument? = null
         var fallbackCopy: File? = null
         try {
             try {
-                document = viewer.open(app, uri)
+                openedDoc = viewer.open(app, uri)
             } catch (failure: Throwable) {
                 // A few providers hand over a non-seekable stream. PdfRenderer needs a seekable
                 // descriptor, so stream a private copy and try once more. Password/corrupt/denied
@@ -120,40 +136,54 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 // FileNotFoundException even though openInputStream works, so let the bounded
                 // fallback copy try; if it also fails, the original failure is rethrown below.
                 fallbackCopy = copyToTemp(app, uri, "pdf") ?: throw failure
-                document = viewer.open(app, Uri.fromFile(fallbackCopy))
+                openedDoc = viewer.open(app, Uri.fromFile(fallbackCopy))
             }
 
-            val opened = document ?: throw IOException("PDF could not be opened")
+            val opened = openedDoc ?: throw IOException("PDF could not be opened")
+            if (generation != loadGeneration) return
             val pageCount = opened.pageCount
-            val width = thumbnailWidth(viewer, opened)
+            val sizes = pageSizes(viewer, opened)
             val bitmap = viewer.renderPage(
                 opened,
                 0,
-                width
+                thumbnailWidth(viewer, opened)
             ) ?: throw IOException("PDF page could not be rendered")
 
-            publishReady(
-                PreviewState.Ready(
-                    name = name,
-                    sizeBytes = size,
-                    kind = PreviewKind.PDF,
-                    mimeType = mime ?: "application/pdf",
-                    bitmap = bitmap,
-                    pageCount = pageCount
+            // Adopt and publish on the main thread: load()/releaseSession() also run there, so a
+            // document switch can never interleave between the generation check and adoption.
+            withContext(Dispatchers.Main) {
+                if (generation != loadGeneration) {
+                    bitmap.recycle()
+                    return@withContext
+                }
+                adoptSession(viewer, opened, listOfNotNull(fallbackCopy))
+                openedDoc = null
+                fallbackCopy = null
+                publishReady(
+                    PreviewState.Ready(
+                        name = name,
+                        sizeBytes = size,
+                        kind = PreviewKind.PDF,
+                        mimeType = mime ?: "application/pdf",
+                        pageCount = pageCount,
+                        pageSizes = sizes,
+                        pageBitmaps = mapOf(0 to bitmap)
+                    )
                 )
-            )
+            }
         } finally {
-            document?.let { runCatching { viewer.close(it) } }
+            openedDoc?.let { runCatching { viewer.close(it) } }
             fallbackCopy?.let { runCatching { it.delete() } }
         }
     }
 
-    private fun loadOffice(
+    private suspend fun loadOffice(
         app: Application,
         uri: Uri,
         name: String,
         size: Long,
-        mime: String?
+        mime: String?,
+        generation: Int
     ) {
         if (!PreviewLimits.officePreviewAllowed(size)) {
             publishProblem(name, size, PreviewFailureKind.TOO_LARGE, null)
@@ -161,6 +191,9 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         }
 
         var officeCopy: File? = null
+        var convertedFile: File? = null
+        var viewer: PdfViewerImpl? = null
+        var openedDoc: PdfDocument? = null
         try {
             // The converter reads OOXML packages into memory. A known size is already gated above;
             // when the provider hides the size, stream a bounded copy first so a huge file can
@@ -180,26 +213,53 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
             }
 
             val converted = UniversalDocumentConverter.convertToPdf(app, source)
-            val convertedFile = converted.path?.let(::File)
-            try {
-                val (bitmap, pages) = renderFirstPage(app, converted)
+            convertedFile = converted.path?.let(::File)
+            val sessionViewer = PdfViewerImpl()
+            viewer = sessionViewer
+            val opened = sessionViewer.open(app, converted)
+                ?: throw IOException("Converted PDF could not be opened")
+            openedDoc = opened
+            if (generation != loadGeneration) return
+
+            val sizes = pageSizes(sessionViewer, opened)
+            val bitmap = sessionViewer.renderPage(
+                opened,
+                0,
+                thumbnailWidth(sessionViewer, opened)
+            ) ?: throw IOException("Converted page could not be rendered")
+
+            val owned = buildList {
+                officeCopy?.let(::add)
+                convertedFile?.takeIf { ownedByConverter(app, it) }?.let(::add)
+            }
+            withContext(Dispatchers.Main) {
+                if (generation != loadGeneration) {
+                    bitmap.recycle()
+                    return@withContext
+                }
+                adoptSession(sessionViewer, opened, owned)
+                openedDoc = null
+                viewer = null
+                officeCopy = null
+                convertedFile = null
                 publishReady(
                     PreviewState.Ready(
                         name = name,
                         sizeBytes = size,
                         kind = PreviewKind.OFFICE,
                         mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
-                        bitmap = bitmap,
-                        pageCount = pages
+                        pageCount = opened.pageCount,
+                        pageSizes = sizes,
+                        pageBitmaps = mapOf(0 to bitmap)
                     )
                 )
-            } finally {
-                if (convertedFile != null && ownedByConverter(app, convertedFile)) {
-                    runCatching { convertedFile.delete() }
-                }
             }
         } finally {
+            openedDoc?.let { doc -> viewer?.let { runCatching { it.close(doc) } } }
             officeCopy?.let { runCatching { it.delete() } }
+            if (convertedFile != null && ownedByConverter(app, convertedFile)) {
+                runCatching { convertedFile.delete() }
+            }
         }
     }
 
@@ -258,23 +318,130 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         )
     }
 
+    // ── Multi-page rendering ─────────────────────────────────────────────────
+
+    /**
+     * The preview viewport reports the pages it can see. Visible pages render first, one neighbor
+     * above and below warms next, and pages farther away are released — so a 68-page PDF never
+     * keeps 68 bitmaps in memory.
+     */
+    fun onViewportChanged(firstVisible: Int, lastVisible: Int, targetWidthPx: Int) {
+        val ready = _state.value as? PreviewState.Ready ?: return
+        if (!ready.isPaged) return
+        val count = ready.pageCount ?: return
+        if (count <= 0) return
+
+        val keep = PreviewPaging.keepPages(firstVisible, lastVisible, count)
+        val stale = ready.pageBitmaps.keys.filter { it !in keep }
+        if (stale.isNotEmpty()) {
+            val remaining = ready.pageBitmaps - stale.toSet()
+            _state.value = ready.copy(pageBitmaps = remaining)
+            stale.forEach { page ->
+                pageJobs.remove(page)?.cancel()
+                pendingWidths.remove(page)
+                renderedWidths.remove(page)
+            }
+        }
+
+        val first = firstVisible.coerceIn(0, count - 1)
+        val last = lastVisible.coerceIn(first, count - 1)
+        for (page in first..last) renderPage(page, targetWidthPx)
+        for (page in keep) {
+            if (page < first || page > last) renderPage(page, targetWidthPx)
+        }
+    }
+
+    /** Requests one page at [targetWidthPx]; duplicate/in-flight requests are coalesced. */
+    fun renderPage(pageIndex: Int, targetWidthPx: Int) {
+        val state = _state.value as? PreviewState.Ready ?: return
+        if (!state.isPaged) return
+        val count = state.pageCount ?: return
+        if (pageIndex !in 0 until count) return
+        val liveViewer = viewer ?: return
+        val liveDocument = document ?: return
+
+        val target = targetWidthPx.coerceAtLeast(1)
+        val cached = state.pageBitmaps[pageIndex]
+        if (cached != null && !cached.isRecycled && (renderedWidths[pageIndex] ?: 0) >= target) return
+        if (pageJobs.containsKey(pageIndex)) {
+            pendingWidths[pageIndex] = maxOf(pendingWidths[pageIndex] ?: 0, target)
+            return
+        }
+
+        val generation = loadGeneration
+        val documentUri = liveDocument.uri
+        pageJobs[pageIndex] = viewModelScope.launch {
+            var usedWidth = target
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    renderLock.withLock {
+                        if (generation != loadGeneration) return@withLock null
+                        val size = state.pageSizes.getOrNull(pageIndex)
+                        usedWidth = PreviewPaging.widthForPage(
+                            target,
+                            size?.width ?: 0,
+                            size?.height ?: 0
+                        )
+                        runCatching {
+                            liveViewer.renderPage(liveDocument, pageIndex, usedWidth)
+                        }.getOrNull()
+                    }
+                }
+                if (bitmap == null) return@launch
+                if (generation != loadGeneration || document?.uri != documentUri) {
+                    bitmap.recycle()
+                    return@launch
+                }
+                val current = _state.value as? PreviewState.Ready
+                if (current == null || !current.isPaged) {
+                    bitmap.recycle()
+                    return@launch
+                }
+                val updated = current.pageBitmaps.toMutableMap()
+                updated[pageIndex] = bitmap
+                renderedWidths[pageIndex] = usedWidth
+                _state.value = current.copy(pageBitmaps = updated)
+            } finally {
+                pageJobs.remove(pageIndex)
+                val pending = pendingWidths.remove(pageIndex)
+                if (pending != null && generation == loadGeneration &&
+                    (renderedWidths[pageIndex] ?: 0) < pending
+                ) {
+                    renderPage(pageIndex, pending)
+                }
+            }
+        }
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private fun renderFirstPage(app: Application, uri: Uri): Pair<Bitmap, Int> {
-        val viewer = PdfViewerImpl()
-        var document: PdfDocument? = null
-        try {
-            document = viewer.open(app, uri)
-            val opened = document ?: throw IOException("Converted PDF could not be opened")
-            val bitmap = viewer.renderPage(
-                opened,
-                0,
-                thumbnailWidth(viewer, opened)
-            ) ?: throw IOException("Converted page could not be rendered")
-            return bitmap to opened.pageCount
-        } finally {
-            document?.let { runCatching { viewer.close(it) } }
+    private val PreviewState.Ready.isPaged: Boolean
+        get() = kind == PreviewKind.PDF || kind == PreviewKind.OFFICE
+
+    private fun pageSizes(viewer: PdfViewerImpl, document: PdfDocument): List<PreviewPageSize> =
+        (0 until document.pageCount).map { page ->
+            val size = runCatching { viewer.pageSize(document, page) }.getOrNull()
+            PreviewPageSize(size?.width ?: 0, size?.height ?: 0)
         }
+
+    private fun adoptSession(viewer: PdfViewerImpl, document: PdfDocument, files: List<File>) {
+        this.viewer = viewer
+        this.document = document
+        ownedFiles += files
+    }
+
+    private fun releaseSession() {
+        pageJobs.values.forEach { it.cancel() }
+        pageJobs.clear()
+        pendingWidths.clear()
+        renderedWidths.clear()
+        viewer?.let { liveViewer ->
+            document?.let { doc -> runCatching { liveViewer.close(doc) } }
+        }
+        viewer = null
+        document = null
+        ownedFiles.forEach { runCatching { it.delete() } }
+        ownedFiles.clear()
     }
 
     /**
@@ -416,10 +583,12 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
     override fun onCleared() {
         job?.cancel()
         job = null
-        val current = _state.value
-        if (current is PreviewState.Ready) {
-            current.bitmap?.let { if (!it.isRecycled) it.recycle() }
-        }
+        releaseSession()
+        val current = _state.value as? PreviewState.Ready
+        current?.pageBitmaps?.values
+            ?.distinctBy { System.identityHashCode(it) }
+            ?.forEach { if (!it.isRecycled) it.recycle() }
+        current?.bitmap?.let { if (!it.isRecycled) it.recycle() }
         super.onCleared()
     }
 }
