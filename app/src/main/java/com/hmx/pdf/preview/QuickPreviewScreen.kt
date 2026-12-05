@@ -76,11 +76,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -104,10 +106,11 @@ import com.hmx.pdf.R
 import com.hmx.pdf.ui.theme.LiquidGlassColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** Fixed-layer floating card: clipped page viewport, then fixed liquid-glass header and footer. */
+/** Fixed-layer floating card: clipped page viewport, fixed glass header, floating Open pill. */
 @Composable
 fun QuickPreviewScreen(
     state: PreviewState,
@@ -208,10 +211,23 @@ fun QuickPreviewScreen(
                 var transform by remember(documentKey) { mutableStateOf(PageTransform()) }
                 var viewport by remember { mutableStateOf(Offset.Zero) }
                 val listState = remember(documentKey) { LazyListState() }
-                val renderWidthPx = (cardWidthPx - with(density) { 20.dp.toPx() })
+                val baseRenderWidthPx = (cardWidthPx - with(density) { 20.dp.toPx() })
+                    .coerceAtLeast(1f)
+                // Re-render the visible pages at a higher raster only after the pinch settles. This
+                // keeps pinch frames cheap while making text/tables genuinely sharper when zoomed in.
+                var zoomRenderScale by remember(documentKey) { mutableStateOf(1f) }
+                LaunchedEffect(documentKey, paged, transform.scale) {
+                    if (!paged || transform.scale <= 1.001f) {
+                        zoomRenderScale = 1f
+                    } else {
+                        delay(300)
+                        zoomRenderScale = PreviewLayout.renderScale(transform.scale)
+                    }
+                }
+                val renderWidthPx = (baseRenderWidthPx * zoomRenderScale)
                     .toInt().coerceAtLeast(1)
                 val chromeHeightPx = with(density) {
-                    (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
+                    (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP).dp.toPx()
                 }
                 val safeHeight = (cardHeightPx - chromeHeightPx).coerceAtLeast(1f)
                 val fitW = PageTransform.fittedWidth(
@@ -235,9 +251,9 @@ fun QuickPreviewScreen(
                     backdrop = backdrop,
                     modifier = Modifier.fillMaxSize(),
                     content = {
-                        // All document pixels live in this clipped plane. Header/footer are siblings
-                        // composed afterwards: zoomed content continues underneath their glass, but
-                        // can never paint on top of either fixed band.
+                        // All document pixels live in this clipped plane. Header and floating Open
+                        // pill are siblings composed afterwards: zoomed content continues underneath
+                        // them, but can never paint on top of the fixed controls.
                         Box(Modifier.fillMaxSize().clip(cardShape).background(paper)) {
                             Box(
                                 Modifier.fillMaxSize()
@@ -304,7 +320,7 @@ fun QuickPreviewScreen(
                                                     val image = remember(current.bitmap) { current.bitmap.asImageBitmap() }
                                                     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                                         val safeHeight = (with(density) { maxHeight.toPx() } - with(density) {
-                                                            (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP).dp.toPx()
+                                                            (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP).dp.toPx()
                                                         }).coerceAtLeast(1f)
                                                         val widthPx = with(density) { maxWidth.toPx() }
                                                         val fitW = PageTransform.fittedWidth(widthPx, safeHeight, current.bitmap.width, current.bitmap.height)
@@ -335,7 +351,7 @@ fun QuickPreviewScreen(
                                 val measured = BitmapLuminance.sampleUnderBands(
                                     page, transform, viewport.x, viewport.y, fitW, fitH,
                                     with(density) { PreviewLayout.HEADER_HEIGHT_DP.dp.toPx() },
-                                    with(density) { PreviewLayout.FOOTER_HEIGHT_DP.dp.toPx() },
+                                    with(density) { PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP.dp.toPx() },
                                     if (isDark) 0.14f else 0.86f
                                 )
                                 glass.update(measured, PreviewGlassTint.isLightBackdrop(measured, glass.onLight), true)
@@ -380,13 +396,11 @@ fun QuickPreviewScreen(
                                 onOpenWith = { menuOpen = false; onOpenWith() }
                             )
                         }
-                        Footer(
-                            backdrop = glassBackdrop,
-                            glass = glass,
-                            ink = glass.ink,
+                        FloatingOpenAction(
                             accent = accent,
                             onOpen = ::open,
                             modifier = Modifier.align(Alignment.BottomCenter)
+                                .padding(bottom = PreviewLayout.FLOATING_ACTION_BOTTOM_GAP_DP.dp)
                         )
                     }
                 )
@@ -400,8 +414,9 @@ fun QuickPreviewScreen(
  * before their raster arrives, so the list never jumps and a 68-page PDF can be scrolled at once while
  * only the visible pages and one neighbour on each side keep bitmaps.
  *
- * At rest the list owns vertical drags. Once the page is zoomed the list stops scrolling and the same
- * transform that already drives single pages pans the whole plane, so pinch/pan semantics are unchanged.
+ * Vertical scrolling stays enabled at every zoom level. When zoomed in, a single vertical drag scrolls
+ * the list as usual, a single horizontal drag pans the enlarged plane, and a two-finger drag pans both
+ * axes while pinching. This keeps one gesture model instead of disabling scroll while zoomed.
  */
 @Composable
 private fun PagedPreviewBody(
@@ -449,12 +464,12 @@ private fun PagedPreviewBody(
             },
         contentPadding = PaddingValues(
             start = 10.dp,
-            top = PreviewLayout.HEADER_HEIGHT_DP.dp + 10.dp,
+            top = PreviewLayout.HEADER_HEIGHT_DP.dp,
             end = 10.dp,
-            bottom = PreviewLayout.FOOTER_HEIGHT_DP.dp + 10.dp
+            bottom = PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp * pageWidthFraction),
-        userScrollEnabled = !zoomed
+        userScrollEnabled = true
     ) {
         items(count) { index ->
             PreviewPage(
@@ -502,23 +517,30 @@ private fun PreviewPage(
 }
 
 /**
- * Pinch/pan that cooperates with vertical scrolling: a single finger at rest belongs to the page list,
- * every other gesture belongs to the zoom transform. Multi-touch is tracked for the whole gesture so a
- * pinch that loses a finger keeps panning instead of suddenly scrolling the document.
+ * Pinch/pan that cooperates with list scrolling at every zoom level.
+ *
+ * Multi-touch always owns the gesture (pinch plus two-finger pan). With one finger the list keeps
+ * vertical scrolling; when zoomed in, a deliberate horizontal drag becomes a pan of the enlarged
+ * plane instead. The transform detector runs on the initial pass so a pinch is never stolen halfway
+ * by the list, while still leaving vertical single-finger drags to the `LazyColumn`.
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewTransformGestures(
     transform: () -> PageTransform,
     onGesture: (centroid: Offset, pan: Offset, zoom: Float, width: Float, height: Float) -> Unit
 ) {
+    val horizontalSlop = viewConfiguration.touchSlop
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         var multiTouch = false
+        var horizontalPan = false
+        var totalX = 0f
+        var totalY = 0f
         do {
-            val event = awaitPointerEvent()
+            val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } > 1) multiTouch = true
             val pan = event.calculatePan()
             val zoom = event.calculateZoom()
-            if (multiTouch || transform().isZoomed) {
+            if (multiTouch) {
                 if (pan != Offset.Zero || zoom != 1f) {
                     onGesture(
                         event.calculateCentroid(useCurrent = true),
@@ -527,6 +549,27 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewT
                         size.width.toFloat(),
                         size.height.toFloat()
                     )
+                    event.changes.forEach { if (it.pressed) it.consume() }
+                }
+            } else if (transform().isZoomed) {
+                totalX += pan.x
+                totalY += pan.y
+                if (!horizontalPan &&
+                    abs(totalX) > horizontalSlop &&
+                    abs(totalX) > abs(totalY)
+                ) {
+                    horizontalPan = true
+                }
+                if (horizontalPan) {
+                    if (pan.x != 0f) {
+                        onGesture(
+                            event.calculateCentroid(useCurrent = true),
+                            Offset(pan.x, 0f),
+                            1f,
+                            size.width.toFloat(),
+                            size.height.toFloat()
+                        )
+                    }
                     event.changes.forEach { if (it.pressed) it.consume() }
                 }
             }
@@ -609,31 +652,28 @@ private fun PreviewMenu(
     }
 }
 
+/**
+ * The single Open action, matching the reference: a compact blue capsule floating over the page near
+ * the bottom. It is not a footer band, so document content stays visible behind and around it.
+ */
 @Composable
-private fun Footer(
-    backdrop: Backdrop,
-    glass: PreviewGlassState,
-    ink: Color,
+private fun FloatingOpenAction(
     accent: Color,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier.fillMaxWidth()
-            .height(PreviewLayout.FOOTER_HEIGHT_DP.dp)
-            .previewGlass(backdrop, glass, RoundedCornerShape(bottomStart = PreviewLayout.CARD_CORNER_DP.dp, bottomEnd = PreviewLayout.CARD_CORNER_DP.dp), blur = 14.dp)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        PreviewOpenButton(
-            onClick = onOpen,
-            label = stringResource(R.string.quick_preview_open),
-            accent = accent,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            icon = Icons.Rounded.OpenInNew
-        )
-    }
+    PreviewOpenButton(
+        onClick = onOpen,
+        label = stringResource(R.string.quick_preview_open),
+        accent = accent,
+        modifier = modifier
+            .height(PreviewLayout.FLOATING_ACTION_HEIGHT_DP.dp)
+            .widthIn(min = 132.dp)
+            .shadow(12.dp, CircleShape),
+        icon = Icons.Rounded.OpenInNew,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 22.dp)
+    )
 }
 
 @Composable

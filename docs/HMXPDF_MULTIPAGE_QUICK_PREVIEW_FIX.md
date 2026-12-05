@@ -70,26 +70,27 @@ holds 68 bitmaps and only rerenders when the visible window actually changes.
 - each page reserves its own aspect ratio from `pageSizes`, so mixed portrait/landscape pages do
   not jump when their raster arrives;
 - 10 dp page spacing and 10 dp side padding match the existing paper look;
-- the list is clipped to the card and sits between the fixed header/footer bands;
+- the list is clipped to the card and padded below the fixed header and above the floating pill;
 - a page whose bitmap is not ready shows its white paper placeholder until the render lands.
 
-Header and footer remain siblings composed after the content layer, so document pixels never paint
-over the chrome. At rest and while zoomed out, a one-finger vertical drag scrolls the page list; once
-the document is zoomed in, the existing `PageTransform` pans it and list scrolling is disabled so the
-two gestures do not fight. Pinch, double-tap and pan still use the existing transform maths.
+The header and floating action remain siblings composed after the content layer, so document pixels
+never paint over them. Vertical list scrolling stays enabled at every zoom level: a one-finger
+vertical drag scrolls, a one-finger horizontal drag pans the enlarged plane, and a two-finger drag
+pans both axes while pinching. Pinch, double-tap and pan still use the existing `PageTransform`.
 
 ### Height
 
-`CARD_HEIGHT_FRACTION` is **0.80**. The card uses `fillMaxHeight(0.80f)` inside a container that
+`CARD_HEIGHT_FRACTION` is **0.90**. The card uses `fillMaxHeight(0.90f)` inside a container that
 already applies `statusBarsPadding()`, `navigationBarsPadding()` and 12 dp margins, so the fraction
-is measured against the *usable* area rather than the raw display. The former
-`CARD_MAX_HEIGHT_DP = 720 dp` cap was removed: it silently reduced the card to roughly 72 % on a
-common 800 dp-tall phone and to ~60 % on taller/tablet windows, which is what made the preview look
-much smaller than the reference. The existing 320 dp minimum is kept only so a very small window
-still has room for both chrome bands.
+is measured against the *usable* area rather than the raw display. That is comfortably above the
+required 80 %. The former `CARD_MAX_HEIGHT_DP = 720 dp` cap stays removed: it silently reduced the
+card to roughly 72 % on a common 800 dp-tall phone and to ~60 % on taller/tablet windows, which is
+what made the preview look much smaller than the reference. The existing 320 dp minimum is kept only
+so a very small window still has room for the header and a usable page area.
 
-No fixed pixel height is used. The same 80 % rule therefore produces a proportionally larger card on
-every screen size, and the page viewport receives the card height minus the fixed header and footer.
+No fixed pixel height is used. The same 90 % rule therefore produces a proportionally larger card on
+every screen size, and the page viewport receives the card height minus the fixed header and the
+bottom reserve for the floating Open pill.
 
 ### Zoom in and zoom out
 
@@ -98,23 +99,43 @@ ODT/RTF…), images and the paged document list. No second gesture system or zoo
 
 - `MIN_SCALE = 0.35`, `MAX_SCALE = 6`, double-tap target `2.5`. At 0.35 roughly three to four A4
   pages fit in a phone-height viewport, matching the zoomed-out reference screenshot.
-- **Zoom in (scale > 1):** the full-width page list keeps its existing layout and the whole clipped
-  plane is enlarged with `graphicsLayer` (`scaleX/scaleY`, `translationX/translationY`). Vertical
-  list scrolling is disabled while zoomed and one-finger drag pans the enlarged content, including
-  horizontal panning when the page is wider than the viewport.
+- **Zoom in (scale > 1):** the full-width page list keeps its layout and the clipped plane is
+  enlarged with `graphicsLayer` (`scaleX/scaleY`, `translationX/translationY`). The focal point stays
+  under the fingers. Vertical list scrolling is *not* disabled: one-finger vertical drags scroll,
+  one-finger horizontal drags pan, and two-finger drags pan both axes.
+- **Sharper zoomed text:** once the pinch settles for 300 ms, visible pages are re-rendered at
+  `1×–2.5×` the base raster (`PreviewLayout.renderScale`) instead of staying at the fit-width bitmap.
+  That is what makes tables, timetables and small text readable when enlarged. Requests are
+  debounced and coalesced, so a pinch does not rerender every frame. `PreviewPaging.MAX_PAGE_PIXELS`
+  still caps each bitmap at 6 MiB.
 - **Zoom out (scale < 1):** `PreviewLayout.pageWidthFraction(scale)` shrinks the *laid-out* page
   width (`fillMaxWidth(fraction)`), so page height shrinks with the same aspect ratio and the
   `LazyColumn` genuinely composes more pages into the viewport. The bitmap is not stretched or
   downsampled: the same raster is simply drawn at a smaller scale. Page gaps shrink by the same
   fraction so the document keeps its visual rhythm.
-- **At fit (scale = 1):** pages are full width and centred, exactly as before.
+- **At fit (scale = 1):** pages are full width and centred, and a portrait page now fits completely
+  inside the taller card while a landscape page uses the full width with its complete height visible.
 - Offsets are cleared whenever the scale reaches fit or below, so crossing 1.0 in either direction
   recentres cleanly instead of leaving a stale pan. Panning while zoomed out is ignored; the list
   performs the scrolling.
-- Pinch uses the existing `previewTransformGestures`; when zoomed out the list keeps single-finger
-  scrolling and multi-touch pinch still reaches the transform.
-- The displayed scale is real, not a resolution change: page rendering width is independent of the
-  gesture, so zooming back in never reveals a pre-shrunk bitmap.
+- Pinch uses the existing `previewTransformGestures`; the multi-touch detector runs on the initial
+  pointer pass so a pinch is not stolen halfway by the list.
+- The displayed scale is real, not a panel resize. Zoom-out changes layout scale; zoom-in changes
+  display scale and then raises the visible-page raster so detail is real rather than a stretched
+  thumbnail.
+
+### Floating Open action
+
+The full-width footer band was removed. The single Open action is now a compact blue capsule:
+
+- centred horizontally, 48 dp high, minimum 132 dp wide, fully rounded (`CircleShape`);
+- floating `18 dp` above the card's bottom edge with a subtle 12 dp shadow;
+- the existing `Icons.Rounded.OpenInNew` icon and `quick_preview_open` label;
+- composed in the fixed chrome layer, so it never scrolls with the document;
+- the list reserves `84 dp` at the bottom so the last page can scroll clear of it, while the page
+  remains visible behind and around the pill at every other scroll position;
+- its click still calls the existing `onOpen`, which runs the existing open animation and launches
+  the full document viewer.
 
 ## Format behaviour
 
@@ -133,6 +154,10 @@ No format, button, menu, colour or typography was added or removed.
 - One page raster per visible page plus one neighbour each side; older pages are evicted.
 - Page rasters are capped at 6 MiB; first-page thumbnails still use the existing phone-sized
   `thumbnailWidth` bound.
+- Zoomed rendering is debounced (300 ms), capped at 2.5× the base width, and reuses the cache: a
+  page already rendered at least as wide as the request is not rendered again. The zoom target is
+  clamped with the same `MAX_PAGE_PIXELS` rule *before* the cache comparison, so a zoom above the
+  cap cannot queue the same render forever.
 - Only one renderer is open per preview.
 - Page jobs, the document and temporary Office files are released on document switch, retry and
   `onCleared`.
@@ -150,12 +175,13 @@ Added `app/src/test/java/com/hmx/pdf/preview/PreviewPagingTest.kt`:
 - page aspect ratios, portrait/landscape and unknown-size fallback;
 - tall-scan raster cap and minimum-width guard;
 - reserved page metadata in `PreviewState.Ready` (padding-free JVM state);
-- fixed 80 % height, at-least-half-of-usable-space check, and positive page viewport after both
-  chrome bands;
-- 80 % height follows 560–1200 dp usable heights with no fixed cap, and a tablet-height card is
+- 90 % height (above the required 80 %), positive page viewport after the header and bottom reserve,
+  and the floating pill staying below the header and inside the card;
+- 90 % height follows 560–1200 dp usable heights with no fixed cap, and a tablet-height card is
   taller than the removed 720 dp maximum;
 - zoomed-out pages use a smaller width fraction, halving a portrait page height at 50 %, while
-  zoom-in keeps the full-width plane.
+  zoom-in keeps the full-width plane;
+- the zoomed raster multiplier is 1× at/below fit and clamps to 2.5× for larger scales.
 
 `PreviewContractTest` now asserts the new intentional zoom-out contract instead of the old
 clamp-at-fit behaviour: 0.35× minimum, centred offsets at/below fit, ignored pan while zoomed out,
@@ -215,6 +241,10 @@ The first CI attempt also exposed two branch-integration issues, not preview reg
   Compose keeps only the visible pages composed, so this stays cheap, but a pinch that starts while
   scrolled deep into a long document can shift the scroll anchor by a fraction of one page. Reading
   at 100 % and scrolling work exactly as before.
-- Pinch/pan at 0.35×–6× and the 80 % height were validated by JVM maths tests and the Android
-  build/lint gates, not by on-device screenshots.
+- Pinch/pan at 0.35×–6×, the 90 % height and the floating pill were validated by JVM maths tests and
+  the Android build/lint gates, not by on-device screenshots.
+- Zoomed page rasters top out at 2.5× the base width (and the existing 6 MiB cap). Above that the
+  display keeps enlarging for inspection, but text cannot gain more source pixels than the cap.
+- The floating pill is fixed chrome; it intentionally overlays the page near the bottom, with an
+  84 dp list reserve so the last page can scroll above it.
 

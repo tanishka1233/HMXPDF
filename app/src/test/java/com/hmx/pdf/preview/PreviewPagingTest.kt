@@ -114,10 +114,10 @@ class PreviewPagingTest {
         assertTrue(ready.pageSizes.all { it.aspect == 595f / 842f })
     }
 
-    @Test fun initialHeightIsAtLeastHalfOfUsableSpaceAndNeverFullScreen() {
-        assertTrue(PreviewLayout.CARD_HEIGHT_FRACTION >= 0.5f)
+    @Test fun initialHeightIsAtLeastEightyPercentOfUsableSpaceAndNeverFullScreen() {
+        assertTrue(PreviewLayout.CARD_HEIGHT_FRACTION >= 0.80f)
         assertTrue(PreviewLayout.CARD_HEIGHT_FRACTION <= 1f)
-        assertEquals(0.80f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
+        assertEquals(0.90f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
     }
 
     @Test fun previewHeightTracksEveryUsableScreenHeightWithoutAFixedCap() {
@@ -125,7 +125,7 @@ class PreviewPagingTest {
         for (usableDp in listOf(560f, 640f, 720f, 800f, 900f, 1200f)) {
             val usablePx = usableDp * density
             val card = PreviewLayout.cardHeightPx(usablePx)
-            assertEquals(0.80f, card / usablePx, 0.0001f)
+            assertEquals(0.90f, card / usablePx, 0.0001f)
             assertTrue(PreviewLayout.fitsInside(card, density))
         }
         // A tablet-height screen is not clamped to the removed 720 dp maximum.
@@ -147,13 +147,23 @@ class PreviewPagingTest {
         assertTrue(pageHeightAtHalf * 2f <= pageHeightAtFit + 0.001f)
     }
 
+    @Test fun zoomedInPagesRequestASharperRasterButStayBounded() {
+        assertEquals(1f, PreviewLayout.renderScale(0.5f), 0f)
+        assertEquals(1f, PreviewLayout.renderScale(1f), 0f)
+        assertEquals(2.5f, PreviewLayout.renderScale(2.5f), 0f)
+        assertEquals(PreviewLayout.MAX_ZOOM_RENDER_SCALE, PreviewLayout.renderScale(6f), 0f)
+    }
+
     @Test fun fixedChromeAlwaysLeavesRoomForPages() {
         val density = 2.75f
         val usable = 800f * density
         val card = usable * PreviewLayout.CARD_HEIGHT_FRACTION
         assertTrue(PreviewLayout.fitsInside(card, density))
         assertTrue(PreviewLayout.safeViewportHeightPx(card, density) > 0f)
-        assertTrue(PreviewLayout.safeViewportHeightPx(card, density) >=
-            usable * 0.5f - (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP) * density)
+        assertTrue(
+            PreviewLayout.safeViewportHeightPx(card, density) >=
+                usable * 0.5f -
+                (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP) * density
+        )
     }
 }

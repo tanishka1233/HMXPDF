@@ -25,24 +25,29 @@ class PreviewContractTest {
         val cardHeight = 680f
         val density = 2f
         assertTrue(PreviewLayout.fitsInside(cardHeight, density))
-        assertEquals(cardHeight - (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.FOOTER_HEIGHT_DP) * density,
-            PreviewLayout.safeViewportHeightPx(cardHeight, density), 0.001f)
+        assertEquals(
+            cardHeight - (PreviewLayout.HEADER_HEIGHT_DP + PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP) * density,
+            PreviewLayout.safeViewportHeightPx(cardHeight, density), 0.001f
+        )
     }
 
-    @Test fun initialPreviewUsesEightyPercentOfAvailableHeight() {
-        assertEquals(0.80f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
+    @Test fun initialPreviewUsesAtLeastEightyPercentOfAvailableHeight() {
+        assertTrue(PreviewLayout.CARD_HEIGHT_FRACTION >= 0.80f)
+        assertTrue(PreviewLayout.CARD_HEIGHT_FRACTION <= 1f)
+        assertEquals(0.90f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
     }
 
-    @Test fun fixedHeaderAndFooterBandsDoNotOverlap() {
+    @Test fun floatingOpenActionSitsInsideTheCardBelowTheHeader() {
         val width = 500f
         val height = 900f
         val density = 2f
         val header = PreviewLayout.headerBandPx(width, density)
-        val footer = PreviewLayout.footerBandPx(width, height, density)
-        assertTrue(header[3] <= footer[1])
+        val top = PreviewLayout.floatingActionTopPx(height, density)
+        val bottom = top + PreviewLayout.FLOATING_ACTION_HEIGHT_DP * density
+        assertTrue(header[3] < top)
         assertEquals(width, header[2], 0f)
-        assertEquals(width, footer[2], 0f)
-        assertEquals(height, footer[3], 0f)
+        assertTrue(bottom <= height)
+        assertTrue(height - bottom >= PreviewLayout.FLOATING_ACTION_BOTTOM_GAP_DP * density)
     }
 
     @Test fun pinchZoomKeepsTheFocalPointAnchored() {

@@ -360,7 +360,12 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         val liveViewer = viewer ?: return
         val liveDocument = document ?: return
 
-        val target = targetWidthPx.coerceAtLeast(1)
+        // Cap the requested raster before it is compared with the cache. Otherwise a zoom target
+        // above MAX_PAGE_PIXELS would never look "satisfied" and each request would rerender the
+        // same page forever.
+        val requested = targetWidthPx.coerceAtLeast(1)
+        val size = state.pageSizes.getOrNull(pageIndex)
+        val target = PreviewPaging.widthForPage(requested, size?.width ?: 0, size?.height ?: 0)
         val cached = state.pageBitmaps[pageIndex]
         if (cached != null && !cached.isRecycled && (renderedWidths[pageIndex] ?: 0) >= target) return
         if (pageJobs.containsKey(pageIndex)) {
@@ -376,12 +381,6 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 val bitmap = withContext(Dispatchers.IO) {
                     renderLock.withLock {
                         if (generation != loadGeneration) return@withLock null
-                        val size = state.pageSizes.getOrNull(pageIndex)
-                        usedWidth = PreviewPaging.widthForPage(
-                            target,
-                            size?.width ?: 0,
-                            size?.height ?: 0
-                        )
                         runCatching {
                             liveViewer.renderPage(liveDocument, pageIndex, usedWidth)
                         }.getOrNull()
