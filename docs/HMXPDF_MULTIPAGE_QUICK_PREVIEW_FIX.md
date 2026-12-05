@@ -2,9 +2,10 @@
 
 Branch: `feature/hmxpdf-multipage-preview`
 Base: `release/hmxpdf-2.1.1-build`
-Scope: Quick Preview (`com.hmx.pdf.preview`) only. No app ID, package, signing, version or renderer
-change; the Liquid Glass pass and 2D-pan fix are visual/gesture refinements on top of the existing
-multi-page preview.
+Scope: Quick Preview (`com.hmx.pdf.preview`) plus its bridge into the existing Recent Files list. No
+app ID, package, signing, version or renderer change; the Liquid Glass pass and 2D-pan fix are
+visual/gesture refinements on top of the existing multi-page preview. History reuses the existing
+`RecentFilesManager` and `LocalDocumentMirror`; no new history storage or UI was added.
 
 ## Root cause
 
@@ -336,6 +337,24 @@ Added `PreviewRecentsTest` and `RecentFilesMergeTest`:
 - newest-first ordering, the 20-row trim, and pinned entries surviving the trim are covered.
 
 ## CI
+
+### Recent Files integration result (run `47518515735`)
+
+- Code commit `6e0f3d2` (`Record Quick Preview documents in Recent Files`).
+- `build` — JVM unit tests (including the new `PreviewRecentsTest` and `RecentFilesMergeTest`),
+  Android lint, and the Debug APK all passed.
+- `release` — signed release APK and AAB built, then signature-verified against the release key.
+- `release-guard` — release tasks still reject missing signing.
+- No release was published; app ID/package/signing/version are unchanged.
+
+Artifacts from run `47518515735`:
+
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47518515735/artifacts/15932562140>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47518515735/artifacts/15931912936>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47518515735/artifacts/15931808581>
+
+Run: <https://github.com/tanishka1233/HMXPDF/actions/runs/47518515735> (`build`, `release`,
+`release-guard` all successful).
 
 ### Regression result (run `47502542836`)
 
