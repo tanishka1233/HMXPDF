@@ -288,14 +288,26 @@ compile/runtime gate; no test was removed.
 
 ## CI
 
+### Regression result (run `47502542836`)
+
+- `build` — all JVM unit tests passed (including the unchanged focal-point, bound, zoom-out and
+  multi-page suites plus the new width and 2D-pan cases), Android lint passed, debug APK built.
+- `release` — signed release APK and AAB built, then signature-verified against the release key.
+- `release-guard` — release tasks still reject missing signing.
+- The 90 % height, 0.96 width, page aspect ratios, multi-page ordering/lazy window, zoom ranges and
+  pan bounds are covered by JVM maths tests; the header-line removal and glass rendering are
+  compile/lint-gated because no device was available.
+
 Implementation validated by:
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47502542836> (commit `1f1dbd1`, Liquid Glass pass + full 2D panning)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750> (commit `cf65c39`, 90 % height, sharper zoom, floating Open pill)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478> (commit `50aa457`, height + zoom-out change)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (earlier multi-page work, commit `0a9990c`)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (earlier multi-page work, commit `853867e`)
 
-All jobs passed in run `47498769750` (`release-guard`, `release`, `build`), with the unit tests,
-lint and signed release artifacts built from the final source:
+All jobs passed in run `47502542836` (`build`, `release`, `release-guard`), with the existing
+unit tests plus the new width/2D-pan cases, lint and signed release artifacts built from the final
+source:
 
 - `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (`BUILD SUCCESSFUL`;
   the preview contract/paging tests include the new height and zoom-out cases), `lintPlayDebug`
@@ -305,14 +317,14 @@ lint and signed release artifacts built from the final source:
   APK/AAB signature verified against the release keystore and both artifacts uploaded.
 - `release-guard` — release tasks still reject missing signing.
 
-Artifacts from run `47498769750`:
+Artifacts from run `47502542836`:
 
-- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15924053076>
-- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15924465236>
-- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15923783405>
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47502542836/artifacts/15926100599>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47502542836/artifacts/15926080985>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47502542836/artifacts/15926080999>
 
-Earlier height/zoom-out artifacts are in run `47488957478`: Debug `15919722709`, Release APK
-`15920072075`, Release AAB `15920002241`. Earlier multi-page artifacts are in run `47471011822`:
+Earlier height/zoom-out artifacts are in run `47498769750`: Debug `15924053076`, Release APK
+`15924465236`, Release AAB `15923783405`. Earlier multi-page artifacts are in run `47471011822`:
 Debug `15912455727`, Release APK `15912157705`, Release AAB `15912465420`.
 
 The workflow is `.github/workflows/android.yml`. The feature branch is built with
