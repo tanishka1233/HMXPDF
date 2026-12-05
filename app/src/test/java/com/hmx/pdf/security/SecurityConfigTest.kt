@@ -92,6 +92,7 @@ class SecurityConfigTest {
             setOf(
                 "cache-path:scan_images/",
                 "cache-path:shared/",
+                "cache-path:edited_images/",
                 "external-files-path:Documents/",
                 "external-files-path:Downloads/"
             ),

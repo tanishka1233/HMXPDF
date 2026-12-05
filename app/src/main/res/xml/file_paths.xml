@@ -6,6 +6,8 @@
     <cache-path name="scan_images" path="scan_images/" />
     <!-- Share / Open with / Quick Preview temporary exports (including shared/preview). -->
     <cache-path name="shared_exports" path="shared/" />
+    <!-- Image editor exports shared from the export sheet. -->
+    <cache-path name="edited_images" path="edited_images/" />
     <!-- Durable document mirrors and imported PDFs written by LocalDocumentMirror and
          PdfViewerViewModel (getExternalFilesDir(DIRECTORY_DOCUMENTS)). -->
     <external-files-path name="external_documents" path="Documents/" />

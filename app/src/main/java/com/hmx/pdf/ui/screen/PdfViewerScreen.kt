@@ -2581,7 +2581,7 @@ fun PdfViewerScreen(
         // collapses the dialog to just the encrypt toggle.
         val shareExt = state.fileName.substringAfterLast('.', "").uppercase()
         // The file a Share or a Save a copy hands over, built off the main thread: copy/encrypt into
-        // cacheDir/shared, which the app FileProvider serves (file_paths.xml cache-path "/").
+        // cacheDir/shared, which the app FileProvider serves (file_paths.xml cache-path "shared/").
         fun buildSharePayload(format: ShareFormat, encrypt: Boolean, password: String): Result<Pair<android.net.Uri, String>> =
             runCatching {
 
