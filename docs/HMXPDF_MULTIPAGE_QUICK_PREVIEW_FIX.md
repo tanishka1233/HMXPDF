@@ -129,10 +129,34 @@ gate; no existing test was weakened.
 
 ## CI
 
-_To be filled from the GitHub Actions run on the pushed branch._ The workflow is
-`.github/workflows/android.yml` (`testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test`,
-`lintPlayDebug`, `assemblePlayDebug`, signed Release build for the trusted release branch, and the
-release guard). The feature branch is built with `workflow_dispatch`; no release is published.
+GitHub Actions run:
+<https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897>
+
+All jobs passed:
+
+- `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (435 JVM tests,
+  0 failures, 42 skipped), `lintPlayDebug`, and `assemblePlayDebug`.
+- `release` — signed `assemblePlayRelease` + `bundlePlayRelease`, signature/certificate
+  verification, release APK and bundle upload.
+- `release-guard` — release tasks still reject missing signing.
+
+Artifacts:
+
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907552529>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907599207>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907624140>
+
+The workflow is `.github/workflows/android.yml`. The feature branch is built with
+`workflow_dispatch`; no release is published, and app ID/package/signing/version are unchanged.
+
+The first CI attempt also exposed two branch-integration issues, not preview regressions:
+
+1. An older `PreviewContractTest` assertion contradicted the measured=false fallback; it was
+   corrected to `assertTrue`, matching the implementation already used on the backend branch.
+2. The cherry-picked translation files contained ten `privacy_prompt_*` keys that do not exist in
+   this release base's default `values/strings.xml` (the privacy prompt itself is not part of this
+   preview change). Those stale translations were removed from the six affected locales, clearing
+   all 60 `ExtraTranslation` lint errors.
 
 ## Limitations
 
@@ -143,3 +167,6 @@ release guard). The feature branch is built with `workflow_dispatch`; no release
   (`build-tools;36.1.0`); GitHub Actions installs the real SDK.
 - The release base did not contain Quick Preview, so the previously reviewed preview commits were
   cherry-picked onto this branch before the multipage work.
+- Zoom scales the current page-list viewport rather than re-laying out every page at the new scale;
+  zoom out before scrolling to a distant page. Normal reading at 100 % scrolls all pages.
+
