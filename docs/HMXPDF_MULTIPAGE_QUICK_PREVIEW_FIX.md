@@ -131,7 +131,7 @@ gate; no existing test was weakened.
 
 Implementation validated by:
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (commit `853867e`)
-- <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (HEAD, commit `0a9990c`)
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (commit `0a9990c`; later commits touch this report only)
 
 All jobs passed in both runs:
 
@@ -141,7 +141,7 @@ All jobs passed in both runs:
   verification, release APK and bundle upload.
 - `release-guard` — release tasks still reject missing signing.
 
-Artifacts from the HEAD run `47471011822`:
+Artifacts from run `47471011822`:
 
 - Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912455727>
 - Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912157705>
