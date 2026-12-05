@@ -55,7 +55,7 @@ class PreviewPagingTest {
     }
 
     @Test fun outOfRangeViewportIsClampedRatherThanCrashing() {
-        assertEquals(setOf(67), PreviewPaging.keepPages(999, 999, pageCount = 68))
+        assertEquals(setOf(66, 67), PreviewPaging.keepPages(999, 999, pageCount = 68))
         assertEquals(setOf(0, 1), PreviewPaging.keepPages(-5, -1, pageCount = 68))
     }
 
