@@ -15,6 +15,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.hmx.pdf.data.repository.PdfServiceLocator
+import com.hmx.pdf.data.repository.RecentFilesManager
 import com.hmx.pdf.domain.usecase.CompressPdfUseCase
 import com.hmx.pdf.domain.usecase.CreatePdfUseCase
 import com.hmx.pdf.domain.usecase.MergePdfUseCase
@@ -38,6 +39,7 @@ import com.hmx.pdf.ui.viewmodel.SpreadsheetViewModel
 import com.hmx.pdf.ui.viewmodel.ImageEditorViewModel
 import com.hmx.pdf.utils.DocKind
 import com.hmx.pdf.utils.docKindOf
+import com.hmx.pdf.utils.isDocxDocument
 import com.hmx.pdf.ui.screen.PageOrganizerScreen
 import com.hmx.pdf.ui.screen.PdfToImagesScreen
 import com.hmx.pdf.ui.screen.WatermarkPdfScreen
@@ -155,11 +157,19 @@ private fun NavHostController.navigateToDocument(
             if (i != -1 && c.moveToFirst()) c.getString(i) else null
         }
     }.getOrNull() ?: uri.lastPathSegment
-    when (docKindOf(name)) {
+    // A Recents row also carries the MIME type it was opened with. Providers occasionally return a
+    // display name without a suffix, and the name alone would send a spreadsheet/image/docx to the
+    // PDF viewer; the stored type keeps the document in its original viewer after a restart.
+    val recentMime = knownName?.let {
+        runCatching {
+            RecentFilesManager.getRecents(context).firstOrNull { it.uriString == uri.toString() }?.mimeType
+        }.getOrNull()
+    }
+    when (docKindOf(name, recentMime)) {
         DocKind.Excel -> navigate("$ROUTE_SPREADSHEET_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
         DocKind.Image -> navigate("$ROUTE_IMAGE_EDITOR_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
         // .docx opens in the Word editor (#73); .doc/.odt/.rtf still go through the PDF path.
-        DocKind.Word -> if (name?.lowercase()?.trim()?.endsWith(".docx") == true)
+        DocKind.Word -> if (isDocxDocument(name, recentMime))
             navigate("$ROUTE_DOCX_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
         else navigateToPdfViewer(uri)
         else -> navigateToPdfViewer(uri)

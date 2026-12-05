@@ -229,6 +229,43 @@ The corrected model keeps one gesture system and extends `PageTransform`:
   card height for the transform plane and rely on list scrolling for document length.
 - At/below fit, offsets are reset to zero, so the page recentres and normal scrolling resumes.
 
+### Recent Files integration
+
+Root cause: Quick Preview rendered the document but never wrote it to Recents. A preview opened
+from WhatsApp/Gmail/a file manager was therefore invisible in HMXPDF's Home list; only tapping Open
+and reaching the full viewer created a history row.
+
+The bridge reuses the existing storage and opening architecture rather than adding a second history:
+
+- `QuickPreviewViewModel.publishReady` now calls `QuickPreviewRecents.record` exactly when a page is
+  actually on screen (PDF/Office) or the image/text has decoded. A `Problem` state does not record.
+- `QuickPreviewRecents` maps the preview to the existing `RecentFile` model and calls
+  `RecentFilesManager.addRecent` — the same SharedPreferences-backed list Home already renders, with
+  its existing sort, pin, trim and thumbnail/icon behaviour. There is no new screen, tab or button.
+- The entry stores the original URI as the stable identity, the resolved display name, the MIME type,
+  the last-opened timestamp, page count (for paged documents) and size. The write happens on an
+  application-scoped dispatcher so closing the card or tapping Open cannot cancel it.
+- Duplicates are the existing URI dedupe: reopening the same document replaces the row, updates its
+  timestamp and keeps its pin, reading position and known MIME type. The merge rule was extracted to
+  the pure `mergeRecentList` so it is JVM-tested.
+- A display name without a suffix ("annual report") gets one derived from the resolved MIME type, so
+  Recents routes it back to the same viewer. `navigateToDocument` also consults the stored MIME type,
+  which covers providers whose `DISPLAY_NAME` has no extension.
+
+Unable access is handled with the same two-layer strategy as a direct open:
+
+1. The view model calls `takePersistableUriPermission` on `content://` before loading, while the
+   caller's temporary grant is guaranteed to be alive. This is the only durable grant available for
+   senders that attached `FLAG_GRANT_PERSISTABLE_URI_PERMISSION`.
+2. For senders that did not, `QuickPreviewRecents` refreshes `LocalDocumentMirror`'s private copy in
+   app storage, keyed by the original URI. `PdfViewerViewModel`/the editors already call
+   `LocalDocumentMirror.resolve` when opening, so a later Recents tap reads the copy after the
+   original grant expires. Originals are never modified or overwritten, and the copy respects the
+   existing "Keep local copies for reopening" setting.
+
+Reopening from Home uses the existing `navigateToDocument` route and `LocalDocumentMirror.resolve`
+unchanged; expired or deleted sources still fall into the existing "couldn't open" recovery path.
+
 ## Format behaviour
 
 | Input | Behaviour |
@@ -285,6 +322,18 @@ no jump when zooming back in, returning to fit clearing offsets, and double-tap 
 restoring the fitted page. Existing focal-pinch, bound, double-tap, chrome, failure and format tests
 are unchanged. The Android build, lint, unit-test, Debug and Release CI jobs remain the
 compile/runtime gate; no test was removed.
+
+Added `PreviewRecentsTest` and `RecentFilesMergeTest`:
+
+- a successful PDF preview maps to the existing `RecentFile` (URI, name, timestamp, page count,
+  size, MIME);
+- extensionless DOCX/XLSX/PPTX/image/text names gain the suffix their resolved MIME type implies,
+  while known suffixes (including `.docm`) are kept verbatim and unknown suffixes are completed;
+- generic `application/octet-stream` falls back to the name's MIME, and a document with no hint is
+  still recorded honestly (`pageCount = -1`, `sizeBytes = -1`);
+- reopening the same URI keeps one row, advances its timestamp, and carries pin, reading position
+  and the previously known MIME type forward;
+- newest-first ordering, the 20-row trim, and pinned entries surviving the trim are covered.
 
 ## CI
 
@@ -344,6 +393,14 @@ The first CI attempt also exposed two branch-integration issues, not preview reg
 - No physical Android device was attached to this environment and no sample PDF/DOCX/XLSX/PPTX was
   available, so height/scroll/pinch behaviour on hardware is covered by compile, lint and JVM tests
   rather than manual screenshots.
+- Persistable-grant persistence and provider behaviour (WhatsApp/Gmail/Downloads), app/device
+  restart, and deleted-source recovery need a real device with real provider documents. The JVM
+  tests cover the mapping/dedupe rules; the Android build gate covers compilation. The fallback copy
+  is the app's existing, already-device-tested `LocalDocumentMirror` path.
+- When the caller did not attach a persistable grant *and* the user has turned off "Keep local
+  copies for reopening", there is intentionally no hidden second copy; reopening such a Recents row
+  after Android revokes the grant follows the existing failure/recovery path. Quick Preview never
+  writes outside its own storage or modifies the original.
 - Local Gradle/APK builds are deliberately not run on this constrained device; GitHub Actions is the
   only build gate and installs the real SDK.
 - The release base did not contain Quick Preview, so the previously reviewed preview commits were

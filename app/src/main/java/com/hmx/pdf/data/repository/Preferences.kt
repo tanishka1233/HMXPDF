@@ -18,9 +18,36 @@ data class RecentFile(
     /** Last page opened in the PDF reader, zero-based. */
     val currentPage: Int = 0,
     /** Pinned entries sort to the top and survive the [RecentFilesManager] trim. */
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /**
+     * The type the document was opened as, when it is known. Older entries have no value; Recents
+     * routing falls back to the display name. Kept optional so the existing JSON needs no migration.
+     */
+    val mimeType: String? = null
 ) {
     val uri: Uri get() = Uri.parse(uriString)
+}
+
+/**
+ * Adds [incoming] to [current] using the same rules as [RecentFilesManager.addRecent]: one row per
+ * URI, the newest timestamp wins, and the stable state of the previous row (pin, reading position,
+ * known MIME) is carried forward. Pure so it can be JVM-tested without Android.
+ */
+internal fun mergeRecentList(
+    current: List<RecentFile>,
+    incoming: RecentFile,
+    maxEntries: Int
+): List<RecentFile> {
+    val existing = current.firstOrNull { it.uriString == incoming.uriString }
+    val merged = listOf(
+        incoming.copy(
+            pinned = incoming.pinned || existing?.pinned == true,
+            currentPage = existing?.currentPage ?: incoming.currentPage,
+            mimeType = incoming.mimeType ?: existing?.mimeType
+        )
+    ) + current.filterNot { it.uriString == incoming.uriString }
+    val (pinned, unpinned) = merged.partition { it.pinned }
+    return pinned + unpinned.take((maxEntries - pinned.size).coerceAtLeast(0))
 }
 
 /**
@@ -66,17 +93,9 @@ object RecentFilesManager {
     @Synchronized
     fun addRecent(context: Context, file: RecentFile) {
         if (!AppSettingsManager.getRememberRecentFiles(context)) return
-        val current = getRecents(context).toMutableList()
-        // Re-opening a pinned file must not silently unpin it — carry the flag forward.
-        val existing = current.firstOrNull { it.uriString == file.uriString }
-        current.removeAll { it.uriString == file.uriString }
-        current.add(0, file.copy(
-            pinned = file.pinned || existing?.pinned == true,
-            currentPage = existing?.currentPage ?: file.currentPage
-        ))
-        // Trim to max, but a pin is an explicit "keep this" — pinned entries are exempt.
-        val (pinned, unpinned) = current.partition { it.pinned }
-        val trimmed = pinned + unpinned.take((MAX_RECENTS - pinned.size).coerceAtLeast(0))
+        // Re-opening a pinned file must not silently unpin it — carry the flag forward. A pin is
+        // an explicit "keep this", so pinned entries are exempt from the trim.
+        val trimmed = mergeRecentList(getRecents(context), file, MAX_RECENTS)
         prefs(context).edit()
             .putString(KEY_RECENTS, json.encodeToString(trimmed))
             .apply()

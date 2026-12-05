@@ -1,6 +1,7 @@
 package com.hmx.pdf.preview
 
 import android.app.Application
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -80,6 +81,18 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         val uri = Uri.parse(request.uri)
         var displayName = PreviewFileNames.sanitize(request.nameHint, "document")
         var displaySize = -1L
+
+        // Claim a durable read grant before the temporary one that came with the intent can
+        // expire. Senders that never attached FLAG_GRANT_PERSISTABLE_URI_PERMISSION reject this and
+        // are covered by LocalDocumentMirror's private copy when the entry is recorded below.
+        if (uri.scheme == "content") {
+            runCatching {
+                app.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
 
         try {
             val identity = queryIdentity(app, uri, request)
@@ -568,6 +581,12 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         // reference it. The old state becomes unreachable and is collected; onCleared releases the
         // one the card owns when the window really closes.
         _state.value = next
+        // A preview that actually rendered is a successfully opened document: give it the same
+        // Recents row a direct open would. The write is snapshotted and handed to an
+        // application-scoped worker so finishing the preview cannot cancel it.
+        lastRequest?.let { request ->
+            QuickPreviewRecents.record(getApplication<Application>(), request, next)
+        }
     }
 
     private fun publishProblem(
