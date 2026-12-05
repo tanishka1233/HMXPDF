@@ -224,6 +224,10 @@ val pinnedReleaseCertSha256: String? = (findProperty("hmxpdf.releaseCertSha256")
     ?.lowercase()
     ?.takeIf { it.isNotEmpty() }
 
+// Resolve the keystore path at configuration time so the task action does not touch Project
+// state, which keeps the task compatible with Gradle's configuration cache.
+val releaseStoreFileForVerification: File? = releaseStoreFilePath?.let { rootProject.file(it) }
+
 val verifyReleaseKey = tasks.register("verifyReleaseKey") {
     group = "verification"
     description = "Verifies the release keystore certificate SHA-256 against the pinned fingerprint."
@@ -240,7 +244,8 @@ val verifyReleaseKey = tasks.register("verifyReleaseKey") {
                 "No pinned release certificate fingerprint. Set hmxpdf.releaseCertSha256 in " +
                     "gradle.properties before building a release artifact."
             )
-        val storeFile = rootProject.file(releaseStoreFilePath!!)
+        val storeFile = releaseStoreFileForVerification
+            ?: throw GradleException("Release keystore path is not configured.")
         if (!storeFile.isFile) {
             throw GradleException("Release keystore not found at the configured path.")
         }
