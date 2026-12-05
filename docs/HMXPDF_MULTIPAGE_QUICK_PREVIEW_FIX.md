@@ -193,11 +193,13 @@ compile/runtime gate; no test was removed.
 ## CI
 
 Implementation validated by:
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750> (commit `cf65c39`, 90 % height, sharper zoom, floating Open pill)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478> (commit `50aa457`, height + zoom-out change)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (earlier multi-page work, commit `0a9990c`)
 - <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (earlier multi-page work, commit `853867e`)
 
-All jobs passed in run `47488957478`:
+All jobs passed in run `47498769750` (`release-guard`, `release`, `build`), with the unit tests,
+lint and signed release artifacts built from the final source:
 
 - `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (`BUILD SUCCESSFUL`;
   the preview contract/paging tests include the new height and zoom-out cases), `lintPlayDebug`
@@ -207,14 +209,15 @@ All jobs passed in run `47488957478`:
   APK/AAB signature verified against the release keystore and both artifacts uploaded.
 - `release-guard` — release tasks still reject missing signing.
 
-Artifacts from run `47488957478`:
+Artifacts from run `47498769750`:
 
-- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15919722709>
-- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15920072075>
-- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47488957478/artifacts/15920002241>
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15924053076>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15924465236>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47498769750/artifacts/15923783405>
 
-Earlier multi-page artifacts are in run `47471011822`: Debug `15912455727`, Release APK
-`15912157705`, Release AAB `15912465420`.
+Earlier height/zoom-out artifacts are in run `47488957478`: Debug `15919722709`, Release APK
+`15920072075`, Release AAB `15920002241`. Earlier multi-page artifacts are in run `47471011822`:
+Debug `15912455727`, Release APK `15912157705`, Release AAB `15912465420`.
 
 The workflow is `.github/workflows/android.yml`. The feature branch is built with
 `workflow_dispatch`; no release is published, and app ID/package/signing/version are unchanged.
