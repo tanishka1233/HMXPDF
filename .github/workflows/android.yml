@@ -31,6 +31,15 @@ jobs:
           cache: gradle
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+      - name: Verify Gradle wrapper checksum is pinned
+        run: |
+          set -euo pipefail
+          SUM=$(sed -n 's/^distributionSha256Sum=//p' gradle/wrapper/gradle-wrapper.properties | tr -d '[:space:]')
+          if [ "${#SUM}" -ne 64 ]; then
+            echo "::error title=Unpinned Gradle wrapper::gradle-wrapper.properties must set a 64-character distributionSha256Sum."
+            exit 1
+          fi
+          echo "Gradle distribution SHA-256 is pinned."
       - name: Run JVM unit tests
         run: >
           ./gradlew testPlayDebugUnitTest :pdf-core:test :ocr-core:test
@@ -137,6 +146,31 @@ jobs:
           fi
           echo "CLEARPDF_UPLOAD_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "CLEARPDF_EXPECTED_CERT_SHA256=$EXPECTED_SHA256" >> "$GITHUB_ENV"
+      - name: Verify keystore matches the pinned release certificate
+        run: |
+          set -euo pipefail
+          PINNED=$(sed -n 's/^hmxpdf.releaseCertSha256=//p' gradle.properties | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$PINNED" ]; then
+            echo "::error title=Missing release certificate pin::gradle.properties must set hmxpdf.releaseCertSha256."
+            exit 1
+          fi
+          if [ "$PINNED" != "$CLEARPDF_EXPECTED_CERT_SHA256" ]; then
+            echo "::error title=Release key mismatch::The configured keystore certificate does not match the pinned fingerprint."
+            echo "Pinned:   $PINNED" >&2
+            echo "Keystore: $CLEARPDF_EXPECTED_CERT_SHA256" >&2
+            exit 1
+          fi
+          echo "Release keystore matches the pinned certificate fingerprint."
+      - name: Verify release key with Gradle
+        env:
+          CLEARPDF_UPLOAD_STORE_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_STORE_PASSWORD }}
+          CLEARPDF_UPLOAD_KEY_ALIAS: ${{ secrets.CLEARPDF_UPLOAD_KEY_ALIAS }}
+          CLEARPDF_UPLOAD_KEY_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_KEY_PASSWORD }}
+        run: >
+          ./gradlew :app:verifyReleaseKey
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs=-Xmx4g
       - name: Build signed release APK
         env:
           CLEARPDF_UPLOAD_STORE_PASSWORD: ${{ secrets.CLEARPDF_UPLOAD_STORE_PASSWORD }}

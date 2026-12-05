@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Properties
 
 val keystoreProperties = Properties().apply {
@@ -210,6 +212,76 @@ android {
         // Existing debt is recorded once; new lint errors still fail the build.
         baseline = file("lint-baseline.xml")
     }
+}
+
+// ── Phase 1: release certificate verification ────────────────────────────────────────────────
+// Public SHA-256 fingerprint of the release signing certificate. It is not a secret; it is the
+// certificate in the official v2.1.1 APK (verified against the published SHA-256). A release
+// artifact build fails when the configured keystore does not contain this certificate.
+val pinnedReleaseCertSha256: String? = (findProperty("hmxpdf.releaseCertSha256") as String?)
+    ?.trim()
+    ?.replace(":", "")
+    ?.lowercase()
+    ?.takeIf { it.isNotEmpty() }
+
+val verifyReleaseKey = tasks.register("verifyReleaseKey") {
+    group = "verification"
+    description = "Verifies the release keystore certificate SHA-256 against the pinned fingerprint."
+    doLast {
+        if (!hasReleaseSigning) {
+            logger.lifecycle(
+                "verifyReleaseKey: no release signing configured; skipped. " +
+                    "The existing signing guard still rejects release artifact tasks."
+            )
+            return@doLast
+        }
+        val expected = pinnedReleaseCertSha256
+            ?: throw GradleException(
+                "No pinned release certificate fingerprint. Set hmxpdf.releaseCertSha256 in " +
+                    "gradle.properties before building a release artifact."
+            )
+        val storeFile = rootProject.file(releaseStoreFilePath!!)
+        if (!storeFile.isFile) {
+            throw GradleException("Release keystore not found at the configured path.")
+        }
+        val password = releaseStorePassword!!.toCharArray()
+        fun open(type: String): KeyStore {
+            val store = KeyStore.getInstance(type)
+            storeFile.inputStream().use { store.load(it, password) }
+            return store
+        }
+        val keyStore = try {
+            try {
+                open("PKCS12")
+            } catch (_: Exception) {
+                open("JKS")
+            }
+        } finally {
+            password.fill('\u0000')
+        }
+        val certificate = keyStore.getCertificate(releaseKeyAlias!!)
+            ?: throw GradleException("Release keystore has no certificate for the configured key alias.")
+        val actual = MessageDigest.getInstance("SHA-256")
+            .digest(certificate.encoded)
+            .joinToString("") { "%02x".format(it) }
+        if (actual != expected) {
+            throw GradleException(
+                "Release certificate fingerprint mismatch. Pinned $expected, but the configured " +
+                    "keystore has $actual. Refusing to sign a release artifact with an unexpected key."
+            )
+        }
+        logger.lifecycle("verifyReleaseKey: release certificate matches the pinned SHA-256.")
+    }
+}
+
+// Attach the check to every release artifact task that signs output. Debug, test and lint tasks
+// are unaffected, and the missing-signing guard still runs first.
+tasks.matching { task ->
+    val name = task.name.lowercase()
+    name.contains("release") &&
+        (name.startsWith("assemble") || name.startsWith("bundle") || name.startsWith("package"))
+}.configureEach {
+    if (hasReleaseSigning) dependsOn(verifyReleaseKey)
 }
 
 kotlin {
