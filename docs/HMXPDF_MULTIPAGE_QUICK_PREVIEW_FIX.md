@@ -129,10 +129,11 @@ gate; no existing test was weakened.
 
 ## CI
 
-GitHub Actions run:
-<https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897>
+Implementation validated by:
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897> (commit `853867e`)
+- <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822> (HEAD, commit `0a9990c`)
 
-All jobs passed:
+All jobs passed in both runs:
 
 - `build` — `testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test` (435 JVM tests,
   0 failures, 42 skipped), `lintPlayDebug`, and `assemblePlayDebug`.
@@ -140,11 +141,11 @@ All jobs passed:
   verification, release APK and bundle upload.
 - `release-guard` — release tasks still reject missing signing.
 
-Artifacts:
+Artifacts from the HEAD run `47471011822`:
 
-- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907552529>
-- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907599207>
-- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47461972897/artifacts/15907624140>
+- Debug APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912455727>
+- Release APK: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912157705>
+- Release AAB: <https://github.com/tanishka1233/HMXPDF/actions/runs/47471011822/artifacts/15912465420>
 
 The workflow is `.github/workflows/android.yml`. The feature branch is built with
 `workflow_dispatch`; no release is published, and app ID/package/signing/version are unchanged.
