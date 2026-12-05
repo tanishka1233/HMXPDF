@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Purpose-specific directories only. Never add a broad <external-files-path path="."/>:
+     that exposes the entire app-specific external files tree through FileProvider grants. -->
 <paths>
+    <!-- Scan/camera temporary captures. -->
     <cache-path name="scan_images" path="scan_images/" />
+    <!-- Share / Open with / Quick Preview temporary exports (including shared/preview). -->
     <cache-path name="shared_exports" path="shared/" />
-    <external-files-path name="external_files" path="." />
+    <!-- Durable document mirrors and imported PDFs written by LocalDocumentMirror and
+         PdfViewerViewModel (getExternalFilesDir(DIRECTORY_DOCUMENTS)). -->
+    <external-files-path name="external_documents" path="Documents/" />
+    <!-- Legacy (API 28 and below) export/share outputs written to
+         getExternalFilesDir(DIRECTORY_DOWNLOADS). -->
+    <external-files-path name="external_downloads" path="Downloads/" />
 </paths>

@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy Auto Backup rules (Android 11 / API 30 and below). data_extraction_rules.xml carries
+     the equivalent rules for Android 12 / API 31+. Cache and no-backup directories are always
+     excluded by the platform, so only backed-up locations are listed here. -->
 <full-backup-content>
-    <!-- Exclude decrypted PDF plaintext cache from backup (privacy) -->
-    <exclude domain="file" path="cache/decrypted_pdfs/" />
-    <!-- Exclude shared export temp files from backup -->
-    <exclude domain="file" path="cache/shared/" />
-    <!-- Exclude save-copy recovery backups (plaintext content) -->
-    <exclude domain="file" path="save_copy_recovery/" />
-    <!-- Exclude Office save recovery journals (may contain plaintext) -->
-    <exclude domain="file" path="save_recovery/" />
-    <!-- Exclude any recovered document copies -->
-    <exclude domain="file" path="converted_pdfs/" />
+    <!-- Full document copies and exports. These are user content, not restorable app state. -->
+    <exclude domain="external" path="Documents/" />
+    <exclude domain="external" path="Downloads/" />
+
+    <!-- Saved signature images and the Office engine's private home directory. -->
+    <exclude domain="file" path="signatures/" />
+    <exclude domain="file" path="office-home/" />
+
+    <!-- Document metadata: recents, the mirror URI map, and per-document page bookmarks. -->
+    <exclude domain="sharedpref" path="clearpdf_recents.xml" />
+    <exclude domain="sharedpref" path="clearpdf_doc_mirror.xml" />
+    <exclude domain="sharedpref" path="clearpdf_page_bookmarks.xml" />
 </full-backup-content>

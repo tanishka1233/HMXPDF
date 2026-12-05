@@ -1,25 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Rules for API 31+ cloud/d2d backups. The legacy fullBackupContent lives in backup_rules.xml
-     and must stay separate: this root element is not valid for android:fullBackupContent. -->
+<!-- Rules for API 31+ cloud and device-to-device transfers. backup_rules.xml carries the
+     equivalent legacy rules for API 23-30 and must stay separate: this root element is not valid
+     for android:fullBackupContent. Cache and no-backup directories are always excluded by the
+     platform, so only backed-up locations are listed here. -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Exclude decrypted PDF plaintext cache from backup (privacy) -->
-        <exclude domain="file" path="cache/decrypted_pdfs/" />
-        <!-- Exclude shared export temp files from backup -->
-        <exclude domain="file" path="cache/shared/" />
-        <!-- Exclude save-copy recovery backups (plaintext content) -->
-        <exclude domain="file" path="save_copy_recovery/" />
-        <!-- Exclude Office save recovery journals (may contain plaintext) -->
-        <exclude domain="file" path="save_recovery/" />
-        <!-- Exclude any recovered document copies -->
-        <exclude domain="file" path="converted_pdfs/" />
+        <!-- Full document copies and exports. These are user content, not restorable app state. -->
+        <exclude domain="external" path="Documents/" />
+        <exclude domain="external" path="Downloads/" />
+
+        <!-- Saved signature images and the Office engine's private home directory. -->
+        <exclude domain="file" path="signatures/" />
+        <exclude domain="file" path="office-home/" />
+
+        <!-- Document metadata: recents, the mirror URI map, and per-document page bookmarks. -->
+        <exclude domain="sharedpref" path="clearpdf_recents.xml" />
+        <exclude domain="sharedpref" path="clearpdf_doc_mirror.xml" />
+        <exclude domain="sharedpref" path="clearpdf_page_bookmarks.xml" />
     </cloud-backup>
     <device-transfer>
         <!-- Same privacy rules for direct device-to-device restores. -->
-        <exclude domain="file" path="cache/decrypted_pdfs/" />
-        <exclude domain="file" path="cache/shared/" />
-        <exclude domain="file" path="save_copy_recovery/" />
-        <exclude domain="file" path="save_recovery/" />
-        <exclude domain="file" path="converted_pdfs/" />
+        <exclude domain="external" path="Documents/" />
+        <exclude domain="external" path="Downloads/" />
+        <exclude domain="file" path="signatures/" />
+        <exclude domain="file" path="office-home/" />
+        <exclude domain="sharedpref" path="clearpdf_recents.xml" />
+        <exclude domain="sharedpref" path="clearpdf_doc_mirror.xml" />
+        <exclude domain="sharedpref" path="clearpdf_page_bookmarks.xml" />
     </device-transfer>
 </data-extraction-rules>
