@@ -2,8 +2,9 @@
 
 Branch: `feature/hmxpdf-multipage-preview`
 Base: `release/hmxpdf-2.1.1-build`
-Scope: Quick Preview (`com.hmx.pdf.preview`) only. No app ID, package, signing, version, renderer or
-design change.
+Scope: Quick Preview (`com.hmx.pdf.preview`) only. No app ID, package, signing, version or renderer
+change; the Liquid Glass pass and 2D-pan fix are visual/gesture refinements on top of the existing
+multi-page preview.
 
 ## Root cause
 
@@ -74,15 +75,27 @@ holds 68 bitmaps and only rerenders when the visible window actually changes.
 - a page whose bitmap is not ready shows its white paper placeholder until the render lands.
 
 The header and floating action remain siblings composed after the content layer, so document pixels
-never paint over them. Vertical list scrolling stays enabled at every zoom level: a one-finger
-vertical drag scrolls, a one-finger horizontal drag pans the enlarged plane, and a two-finger drag
-pans both axes while pinching. Pinch, double-tap and pan still use the existing `PageTransform`.
+never paint over them. At fit scale the `LazyColumn` owns vertical scrolling exactly as before. Once
+zoomed in, the gesture layer takes over both axes (see *Full 2D panning* below): the vertical part
+drives the list first and pans the transform with the remainder, while the horizontal part pans
+freely. Pinch, double-tap and pan still use the existing `PageTransform`.
+
+### Width
+
+`CARD_WIDTH_FRACTION` is **0.96** (was 0.94), and the outer horizontal margin is now
+`CARD_SIDE_MARGIN_DP = 10 dp` (was 12 dp). The card therefore gains roughly 3–4 % width on a phone
+while keeping equal left/right margins, the 30 dp corners and the existing internal 10 dp page
+padding. `CARD_MAX_WIDTH_DP` moved from 640 dp to 680 dp so wide/tablet windows do not look cramped,
+but the card still stops well short of edge-to-edge. Height stays exactly **0.90** of the usable
+area and no horizontal overflow is introduced: the fraction is applied inside the inset/padded
+container and clamped by the maximum width.
 
 ### Height
 
 `CARD_HEIGHT_FRACTION` is **0.90**. The card uses `fillMaxHeight(0.90f)` inside a container that
-already applies `statusBarsPadding()`, `navigationBarsPadding()` and 12 dp margins, so the fraction
-is measured against the *usable* area rather than the raw display. That is comfortably above the
+already applies `statusBarsPadding()`, `navigationBarsPadding()`, 12 dp vertical margins and the
+10 dp `CARD_SIDE_MARGIN_DP` horizontal margins, so the fraction is measured against the *usable*
+area rather than the raw display. That is comfortably above the
 required 80 %. The former `CARD_MAX_HEIGHT_DP = 720 dp` cap stays removed: it silently reduced the
 card to roughly 72 % on a common 800 dp-tall phone and to ~60 % on taller/tablet windows, which is
 what made the preview look much smaller than the reference. The existing 320 dp minimum is kept only
@@ -101,8 +114,9 @@ ODT/RTF…), images and the paged document list. No second gesture system or zoo
   pages fit in a phone-height viewport, matching the zoomed-out reference screenshot.
 - **Zoom in (scale > 1):** the full-width page list keeps its layout and the clipped plane is
   enlarged with `graphicsLayer` (`scaleX/scaleY`, `translationX/translationY`). The focal point stays
-  under the fingers. Vertical list scrolling is *not* disabled: one-finger vertical drags scroll,
-  one-finger horizontal drags pan, and two-finger drags pan both axes.
+  under the fingers. One-finger drags pan both axes: the vertical component scrolls the page list
+  when it has room and pans the transform with any remainder, so a single short page can reach its
+  top and bottom edges. Two-finger drags pan both axes while pinching.
 - **Sharper zoomed text:** once the pinch settles for 300 ms, visible pages are re-rendered at
   `1×–2.5×` the base raster (`PreviewLayout.renderScale`) instead of staying at the fit-width bitmap.
   That is what makes tables, timetables and small text readable when enlarged. Requests are
@@ -126,16 +140,94 @@ ODT/RTF…), images and the paged document list. No second gesture system or zoo
 
 ### Floating Open action
 
-The full-width footer band was removed. The single Open action is now a compact blue capsule:
+The full-width footer band was removed. The single Open action remains a compact capsule with the
+same position, size, label, icon, click path and bottom reserve, but it is now a liquid-glass
+control rather than a flat blue fill:
 
 - centred horizontally, 48 dp high, minimum 132 dp wide, fully rounded (`CircleShape`);
-- floating `18 dp` above the card's bottom edge with a subtle 12 dp shadow;
-- the existing `Icons.Rounded.OpenInNew` icon and `quick_preview_open` label;
+- floating `18 dp` above the card's bottom edge with an 18 dp / 16 %-alpha glass shadow;
+- the glass samples the preview's own page layer, so the translucent accent tint (42 % over a light
+  page, 30 % over a dark one) shifts with whatever is behind it;
+- ink is adaptive (`PreviewGlassState.ink`): dark over a light page, white over a dark one, keeping
+  the label and icon readable through the wash;
+- the shared specular highlight, fine rim and refraction come from `PreviewGlass.kt`;
 - composed in the fixed chrome layer, so it never scrolls with the document;
-- the list reserves `84 dp` at the bottom so the last page can scroll clear of it, while the page
-  remains visible behind and around the pill at every other scroll position;
 - its click still calls the existing `onOpen`, which runs the existing open animation and launches
   the full document viewer.
+
+### Liquid Glass system
+
+The preview already had a real backdrop implementation (`PreviewGlass.kt` + the vendored
+`backdrop` module). This pass makes it consistent across every surface instead of only the header
+and round buttons:
+
+- **Main card:** a layered paper surface (`0.86–0.90` alpha in light, `0.88–0.92` in dark) over the
+  dimmed app, a single 1 dp white rim, a 24 dp soft shadow, continuous 30 dp corners, and a layered
+  page surface inside. Document bitmaps stay fully opaque; only the card's paper margin is
+  translucent.
+- **Header:** the same `previewGlass` backdrop blur/refraction as before, with the bottom stroke
+  suppressed so it transitions into the page without a separator. Filename/meta continue to use the
+  adaptive dark/white ink.
+- **Three-dot and close buttons:** the existing circular `previewGlassCircle` surfaces, now with a
+  subtle 14 dp shadow so they read as floating controls. Size, icon and click actions are unchanged.
+- **Menu:** unchanged glass panel; it already uses the same stack with a heavier frost.
+- **Pages:** the rendered bitmap is untouched; only a 1 dp 6 %-alpha hairline separates the white
+  page from the card surface, so no page pixels are tinted or blurred.
+- **Consistency:** all surfaces share `GlassSettings.style`, the same wash/tint rules, the same
+  highlight, one rim thickness and the same adaptive ink. No new colours, gradients, toolbars or
+  controls were introduced.
+
+### Android blur compatibility and fallback
+
+The glass is real, but it samples the preview's **own** layer (`rememberLayerBackdrop` over the page),
+not the screen behind the window. That means no `SYSTEM_ALERT_WINDOW`, no screen capture, no
+services and no new permissions. The vendored `backdrop` module applies `RenderEffect` blur only on
+Android 12+ (API 31) and the AGSL lens only on Android 13+ (API 33); on older versions those passes
+are skipped by the library. The fallback is intentionally still glass: translucent layered wash,
+dynamic ink/tint, specular highlight, fine edge, refraction-free depth and shadow remain, so the
+interface looks coherent without advanced blur. Because the backdrop is the page layer already
+being drawn, there is no continuous bitmap capture or repeated screenshot work; the adaptive tint is
+a single tiny luminance sample when the page changes.
+
+### Black header line — cause and fix
+
+The line was not an image artifact; it had two real sources at the header/document boundary:
+
+1. `Header` ended with an explicit `Box(Modifier.fillMaxWidth().height(1.dp)
+   .background(glass.inkFaint.copy(alpha = 0.65f)))`. `inkFaint` is dark ink over a light page, so
+   this drew a near-black 1 dp rule.
+2. `previewGlass` strokes the whole shape outline with `glass.edge`. The header uses a
+   top-rounded shape, so that stroke also ran along the header's bottom edge, producing a second dark
+   hairline where the glass met the page.
+
+The fix removes the explicit `Box` entirely and adds `bottomEdge = false` to `previewGlass`, which
+clips the bottom 1 dp of the outline stroke while keeping the top and side glass rim. Nothing is
+covered by another surface, and no border/divider was added to replace it.
+
+### Full 2D panning
+
+Root cause: the one-finger branch of `previewTransformGestures` forwarded only `pan.x` and left
+`pan.y` to the `LazyColumn`. That was acceptable for a long multi-page list, but a single-page
+document with no scroll range received no vertical movement at all, and a zoomed page could not be
+inspected top-to-bottom.
+
+The corrected model keeps one gesture system and extends `PageTransform`:
+
+- At fit scale the detector does not consume anything; the `LazyColumn` scrolls normally.
+- Zoomed in, `userScrollEnabled = false` and the detector owns one-finger drags. Horizontal delta is
+  a transform pan. Vertical delta is first dispatched to the list in layout pixels
+  (`-dy / scale`). A one-page document then receives whatever the list could not consume as a true
+  vertical pan; a multi-page document stops at its list boundary instead of panning into blank
+  space. Both components are combined into one transform update, so diagonal drags cannot overwrite
+  themselves. This gives true 2D panning on single pages and still traverses long PDFs.
+- Multi-touch keeps the existing focal-point pinch and pans on both axes; no second gesture system
+  was added.
+- Bounds remain `PageTransform.bounded`: X is limited by `(pageWidth × scale − viewportWidth) / 2`,
+  Y by `(pageHeight × scale − viewportHeight) / 2`. `pageWidth` is the real inner page width. For a
+  one-page document the page is centred in the list and `pageHeight` is that page's own laid-out
+  height, so all four edges are reachable without extra blank space. Multi-page documents use the
+  card height for the transform plane and rely on list scrolling for document length.
+- At/below fit, offsets are reset to zero, so the page recentres and normal scrolling resumes.
 
 ## Format behaviour
 
@@ -181,7 +273,11 @@ Added `app/src/test/java/com/hmx/pdf/preview/PreviewPagingTest.kt`:
   taller than the removed 720 dp maximum;
 - zoomed-out pages use a smaller width fraction, halving a portrait page height at 50 %, while
   zoom-in keeps the full-width plane;
-- the zoomed raster multiplier is 1× at/below fit and clamps to 2.5× for larger scales.
+- the zoomed raster multiplier is 1× at/below fit and clamps to 2.5× for larger scales;
+- the card width is 0.96, strictly wider than 0.94 but never edge-to-edge, with a positive side
+  margin and a bounded maximum width;
+- one-finger pan updates both `offsetX` and `offsetY`, can reach all four edges, and portrait and
+  landscape pages both have real vertical pan range when enlarged.
 
 `PreviewContractTest` now asserts the new intentional zoom-out contract instead of the old
 clamp-at-fit behaviour: 0.35× minimum, centred offsets at/below fit, ignored pan while zoomed out,
@@ -244,8 +340,14 @@ The first CI attempt also exposed two branch-integration issues, not preview reg
   Compose keeps only the visible pages composed, so this stays cheap, but a pinch that starts while
   scrolled deep into a long document can shift the scroll anchor by a fraction of one page. Reading
   at 100 % and scrolling work exactly as before.
-- Pinch/pan at 0.35×–6×, the 90 % height and the floating pill were validated by JVM maths tests and
-  the Android build/lint gates, not by on-device screenshots.
+- Pinch/pan at 0.35×–6×, the 90 % height, the 0.96 width, the floating pill and the glass surfaces
+  were validated by JVM maths tests and the Android build/lint gates, not by on-device screenshots.
+- Backdrop blur/refraction is only active on Android 12/13+; older devices get the documented
+  translucent fallback. No device was available to photograph either path.
+- On a multi-page document, one-finger vertical movement scrolls the page list and stops at the
+  document boundary; it does not add a separate vertical transform pan there. That preserves
+  long-document traversal and avoids blank space. Single-page documents get the full 2D transform
+  pan, and two-finger panning moves both axes directly on every document.
 - Zoomed page rasters top out at 2.5× the base width (and the existing 6 MiB cap). Above that the
   display keeps enlarging for inspection, but text cannot gain more source pixels than the cap.
 - The floating pill is fixed chrome; it intentionally overlays the page near the bottom, with an

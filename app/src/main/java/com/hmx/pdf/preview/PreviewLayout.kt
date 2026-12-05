@@ -36,8 +36,17 @@ object PreviewLayout {
     const val MENU_TOP_GAP_DP = 6f
     const val MENU_END_GAP_DP = 12f
 
-    const val CARD_MAX_WIDTH_DP = 640f
-    const val CARD_WIDTH_FRACTION = 0.94f
+    const val CARD_MAX_WIDTH_DP = 680f
+
+    /**
+     * Card width as a fraction of the usable area. Raised from 0.94 to 0.96 with the outer
+     * horizontal margin reduced to [CARD_SIDE_MARGIN_DP], so the document gains a little width
+     * without ever reaching the screen edges or losing balanced left/right insets.
+     */
+    const val CARD_WIDTH_FRACTION = 0.96f
+
+    /** Balanced left/right margin outside the card, on top of the system insets. */
+    const val CARD_SIDE_MARGIN_DP = 10f
 
     /**
      * Initial card height as a fraction of the usable area (screen minus status/navigation bars and

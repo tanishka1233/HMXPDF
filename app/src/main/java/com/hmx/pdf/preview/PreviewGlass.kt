@@ -1,15 +1,12 @@
 package com.hmx.pdf.preview
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -19,13 +16,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -117,12 +114,22 @@ fun Modifier.previewGlass(
     blur: Dp = 12.dp,
     refractionHeight: Dp = 16.dp,
     refractionAmount: Dp = 24.dp,
-    withShadow: Boolean = false
+    withShadow: Boolean = false,
+    shadowRadius: Dp = 26.dp,
+    shadowAlpha: Float = 0.22f,
+    /** Extra colour laid *into* the glass (not over the content), e.g. the Open button's accent. */
+    tint: Color? = null,
+    /**
+     * A full outline is right for a standalone capsule. An edge-to-edge header must not draw its
+     * bottom stroke: that stroke is the dark line at the header/document boundary. Clipping just the
+     * bottom of the stroke keeps the top/side glass rim and leaves no separator.
+     */
+    bottomEdge: Boolean = true
 ): Modifier = this.drawBackdrop(
     backdrop = backdrop,
     shape = { shape },
     shadow = if (withShadow) {
-        { Shadow(radius = 26.dp, color = Color.Black.copy(alpha = 0.22f)) }
+        { Shadow(radius = shadowRadius, color = Color.Black.copy(alpha = shadowAlpha)) }
     } else {
         null
     },
@@ -145,13 +152,17 @@ fun Modifier.previewGlass(
         // (everything HMXPDF previews) need the thicker end so words on the chrome stay legible.
         val wash = if (glass.onLight) Color.White.copy(alpha = 0.62f) else Color.Black.copy(alpha = 0.34f)
         drawRect(wash.glassTint(GlassSettings.style))
+        if (tint != null) drawRect(tint.glassTint(GlassSettings.style))
         val edge = glass.edge
         if (edge != Color.Unspecified) {
-            drawOutline(
-                shape.createOutline(size, layoutDirection, this),
-                edge,
-                style = Stroke(1.dp.toPx())
-            )
+            val outline = shape.createOutline(size, layoutDirection, this)
+            if (bottomEdge) {
+                drawOutline(outline, edge, style = Stroke(1.dp.toPx()))
+            } else {
+                clipRect(bottom = (size.height - 1.dp.toPx()).coerceAtLeast(0f)) {
+                    drawOutline(outline, edge, style = Stroke(1.dp.toPx()))
+                }
+            }
         }
     }
 )
@@ -159,14 +170,20 @@ fun Modifier.previewGlass(
 /** The same glass for a small round control; keeps the stack identical to the app's buttons. */
 fun Modifier.previewGlassCircle(
     backdrop: Backdrop,
-    glass: PreviewGlassState
+    glass: PreviewGlassState,
+    withShadow: Boolean = false,
+    shadowRadius: Dp = 14.dp,
+    shadowAlpha: Float = 0.16f
 ): Modifier = previewGlass(
     backdrop = backdrop,
     glass = glass,
     shape = CircleShape,
     blur = 6.dp,
     refractionHeight = 12.dp,
-    refractionAmount = 24.dp
+    refractionAmount = 24.dp,
+    withShadow = withShadow,
+    shadowRadius = shadowRadius,
+    shadowAlpha = shadowAlpha
 )
 
 /** A circular glass control with the app's press feel; no ripple, one haptic through the platform. */
@@ -185,7 +202,7 @@ fun PreviewGlassButton(
     Box(
         modifier
             .size(size)
-            .previewGlassCircle(backdrop, glass)
+            .previewGlassCircle(backdrop, glass, withShadow = true)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -202,23 +219,43 @@ fun PreviewGlassButton(
     }
 }
 
-/** The single accent action: Open. Flat, vivid, and never glass-on-glass. */
+/**
+ * The single accent action: Open, now a real liquid-glass capsule.
+ *
+ * The glass samples the preview's own page layer, so the accent tint shifts with the document
+ * underneath instead of being a flat blue fill. Ink is adaptive ([PreviewGlassState.ink]): dark over
+ * a light page, white over a dark one, which keeps the label readable through the wash. The glass
+ * highlight, fine rim and shadow come from the same stack as the header and round controls.
+ */
 @Composable
 fun PreviewOpenButton(
     onClick: () -> Unit,
     label: String,
     accent: Color,
+    backdrop: Backdrop,
+    glass: PreviewGlassState,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(16.dp),
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
+    enabled: Boolean = true
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val shape = CircleShape
     Box(
         modifier
-            .clip(shape)
-            .background(if (enabled) accent else accent.copy(alpha = 0.38f))
+            .previewGlass(
+                backdrop = backdrop,
+                glass = glass,
+                shape = shape,
+                blur = 10.dp,
+                refractionHeight = 14.dp,
+                refractionAmount = 22.dp,
+                withShadow = true,
+                shadowRadius = 18.dp,
+                shadowAlpha = 0.16f,
+                // A translucent accent laid into the glass, not an opaque fill. The wash beneath
+                // still adapts to the page, which is what keeps the button legible on both.
+                tint = accent.copy(alpha = if (glass.onLight) 0.42f else 0.30f)
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -230,16 +267,16 @@ fun PreviewOpenButton(
         contentAlignment = Alignment.Center
     ) {
         androidx.compose.foundation.layout.Row(
-            modifier = Modifier.padding(contentPadding),
+            modifier = Modifier.padding(horizontal = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = glass.ink, modifier = Modifier.size(18.dp))
             }
             androidx.compose.foundation.text.BasicText(
                 label,
-                style = TextStyle(Color.White, 15.sp, FontWeight.SemiBold)
+                style = TextStyle(glass.ink, 15.sp, FontWeight.SemiBold)
             )
         }
     }

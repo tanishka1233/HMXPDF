@@ -37,6 +37,15 @@ class PreviewContractTest {
         assertEquals(0.90f, PreviewLayout.CARD_HEIGHT_FRACTION, 0f)
     }
 
+    @Test fun previewWidthIsSlightlyWiderButNeverEdgeToEdge() {
+        assertEquals(0.96f, PreviewLayout.CARD_WIDTH_FRACTION, 0f)
+        assertTrue(PreviewLayout.CARD_WIDTH_FRACTION > 0.94f)
+        assertTrue(PreviewLayout.CARD_WIDTH_FRACTION < 1f)
+        assertTrue(PreviewLayout.CARD_SIDE_MARGIN_DP > 0f)
+        assertTrue(PreviewLayout.CARD_MAX_WIDTH_DP >= 640f)
+        assertTrue(PreviewLayout.CARD_MAX_WIDTH_DP <= 720f)
+    }
+
     @Test fun floatingOpenActionSitsInsideTheCardBelowTheHeader() {
         val width = 500f
         val height = 900f
@@ -72,6 +81,44 @@ class PreviewContractTest {
     @Test fun panningAtFitDoesNotCreateBlankSpace() {
         val page = PageTransform().pannedBy(200f, -120f, 400f, 600f)
         assertEquals(PageTransform(), page)
+    }
+
+    @Test fun oneFingerPanMovesBothAxesWhenZoomed() {
+        val panned = PageTransform(scale = 2f)
+            .pannedBy(40f, -60f, 400f, 600f, pageWidth = 300f, pageHeight = 500f)
+        assertEquals(40f, panned.offsetX, 0f)
+        assertEquals(-60f, panned.offsetY, 0f)
+        // The same drag can be diagonal and still preserve the scale.
+        assertEquals(2f, panned.scale, 0f)
+    }
+
+    @Test fun zoomedPageCanReachAllFourEdges() {
+        val start = PageTransform(scale = 2f)
+        val right = start.pannedBy(10_000f, 0f, 400f, 600f, 300f, 500f)
+        val left = start.pannedBy(-10_000f, 0f, 400f, 600f, 300f, 500f)
+        val bottom = start.pannedBy(0f, 10_000f, 400f, 600f, 300f, 500f)
+        val top = start.pannedBy(0f, -10_000f, 400f, 600f, 300f, 500f)
+        assertEquals(100f, right.offsetX, 0f)   // (300 * 2 - 400) / 2
+        assertEquals(-100f, left.offsetX, 0f)
+        assertEquals(200f, bottom.offsetY, 0f)  // (500 * 2 - 600) / 2
+        assertEquals(-200f, top.offsetY, 0f)
+        // No movement can push the page far enough to leave a blank viewport.
+        assertTrue(right.offsetX <= 100f)
+        assertTrue(top.offsetY >= -200f)
+    }
+
+    @Test fun portraitAndLandscapePagesBothPanVerticallyWhenEnlarged() {
+        val viewportW = 400f
+        val viewportH = 500f
+        for ((contentW, contentH) in listOf(600 to 1200, 1600 to 900)) {
+            val pageW = PageTransform.fittedWidth(viewportW, viewportH, contentW, contentH)
+            val pageH = PageTransform.fittedHeight(viewportW, viewportH, contentW, contentH)
+            val zoomed = PageTransform().withScale(3f, viewportW, viewportH, 200f, 250f, pageW, pageH)
+            val pannedDown = zoomed.pannedBy(0f, 4_000f, viewportW, viewportH, pageW, pageH)
+            val pannedUp = zoomed.pannedBy(0f, -4_000f, viewportW, viewportH, pageW, pageH)
+            assertTrue(pannedDown.offsetY > zoomed.offsetY)
+            assertTrue(pannedUp.offsetY < zoomed.offsetY)
+        }
     }
 
     @Test fun zoomOutClampsToTheMinimumAndKeepsThePageCentred() {

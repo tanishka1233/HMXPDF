@@ -108,7 +108,6 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /** Fixed-layer floating card: clipped page viewport, fixed glass header, floating Open pill. */
 @Composable
@@ -176,10 +175,11 @@ fun QuickPreviewScreen(
 
         Box(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = PreviewLayout.CARD_SIDE_MARGIN_DP.dp, vertical = 12.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
             val cardShape = RoundedCornerShape(PreviewLayout.CARD_CORNER_DP.dp)
+            val cardSurface = paper.copy(alpha = if (isDark) 0.92f else 0.90f)
             BoxWithConstraints(
                 Modifier.widthIn(max = PreviewLayout.CARD_MAX_WIDTH_DP.dp)
                     .heightIn(min = PreviewLayout.CARD_MIN_HEIGHT_DP.dp)
@@ -192,9 +192,16 @@ fun QuickPreviewScreen(
                         scaleX = 1f + pull * 0.02f
                         scaleY = 1f + pull * 0.02f
                     }
+                    .shadow(
+                        24.dp,
+                        cardShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.16f),
+                        spotColor = Color.Black.copy(alpha = 0.20f)
+                    )
                     .clip(cardShape)
-                    .background(paper)
-                    .border(1.dp, Color.White.copy(alpha = if (isDark) 0.18f else 0.66f), cardShape)
+                    .background(cardSurface)
+                    .border(1.dp, Color.White.copy(alpha = if (isDark) 0.16f else 0.62f), cardShape)
             ) {
                 val cardWidthPx = constraints.maxWidth.toFloat()
                 val cardHeightPx = constraints.maxHeight.toFloat()
@@ -239,9 +246,38 @@ fun QuickPreviewScreen(
                     page?.width ?: cardWidthPx.toInt(), page?.height ?: safeHeight.toInt()
                 )
                 // A paged document is one full-size scroll plane; a single image keeps its fitted box.
-                val gesturePageW = rememberUpdatedState(if (paged) cardWidthPx else fitW)
-                val gesturePageH = rememberUpdatedState(if (paged) cardHeightPx else fitH)
+                // For one-page documents the list page is centred, so its own layout height (not the
+                // whole card) is the correct vertical pan bound and every page edge stays reachable.
+                val pageInsetPx = with(density) { 20.dp.toPx() }
+                val pagedPageWidthPx = (cardWidthPx - pageInsetPx).coerceAtLeast(1f)
+                val firstAspect = ready?.pageSizes?.firstOrNull()?.aspect
+                    ?.takeIf { it > 0f } ?: (1f / 1.414f)
+                val pagedSinglePageHeightPx = (pagedPageWidthPx / firstAspect).coerceAtLeast(1f)
+                val gesturePageW = rememberUpdatedState(if (paged) pagedPageWidthPx else fitW)
+                val gesturePageH = rememberUpdatedState(
+                    if (paged) {
+                        if (pageCount <= 1) pagedSinglePageHeightPx else cardHeightPx
+                    } else {
+                        fitH
+                    }
+                )
                 val latestTransform = rememberUpdatedState(transform)
+                // Vertical one-finger drag: scroll the page list first (in its own layout pixels,
+                // divided by the current display scale). A one-page document has no list length to
+                // scroll, so whatever the list cannot consume becomes a real vertical pan and both
+                // page edges stay reachable; a multi-page document stops cleanly at its boundary.
+                val onVerticalDrag = rememberUpdatedState<(Float) -> Float> { dy ->
+                    if (!paged || dy == 0f) {
+                        dy
+                    } else {
+                        val scale = latestTransform.value.scale.coerceAtLeast(0.01f)
+                        val consumedLayout = listState.dispatchRawDelta(-dy / scale)
+                        // Multi-page documents end at the list boundary; panning further would only
+                        // reveal blank. A one-page document has no document length to scroll, so the
+                        // remainder becomes a true vertical pan and both page edges are reachable.
+                        if (pageCount <= 1) dy + consumedLayout * scale else 0f
+                    }
+                }
                 val contentKey = when (state) {
                     is PreviewState.Loading -> "loading"
                     is PreviewState.Ready -> "ready:${state.kind}:${state.name}"
@@ -254,7 +290,7 @@ fun QuickPreviewScreen(
                         // All document pixels live in this clipped plane. Header and floating Open
                         // pill are siblings composed afterwards: zoomed content continues underneath
                         // them, but can never paint on top of the fixed controls.
-                        Box(Modifier.fillMaxSize().clip(cardShape).background(paper)) {
+                        Box(Modifier.fillMaxSize().clip(cardShape).background(paper.copy(alpha = if (isDark) 0.88f else 0.86f))) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .onGloballyPositioned {
@@ -276,6 +312,7 @@ fun QuickPreviewScreen(
                                     .pointerInput(documentKey, viewport) {
                                         previewTransformGestures(
                                             transform = { latestTransform.value },
+                                            onVerticalDrag = { dy -> onVerticalDrag.value(dy) },
                                             onGesture = { centroid, pan, zoom, w, h ->
                                                 val next = latestTransform.value.withScale(
                                                     latestTransform.value.scale * zoom,
@@ -397,6 +434,8 @@ fun QuickPreviewScreen(
                             )
                         }
                         FloatingOpenAction(
+                            backdrop = glassBackdrop,
+                            glass = glass,
                             accent = accent,
                             onOpen = ::open,
                             modifier = Modifier.align(Alignment.BottomCenter)
@@ -414,9 +453,10 @@ fun QuickPreviewScreen(
  * before their raster arrives, so the list never jumps and a 68-page PDF can be scrolled at once while
  * only the visible pages and one neighbour on each side keep bitmaps.
  *
- * Vertical scrolling stays enabled at every zoom level. When zoomed in, a single vertical drag scrolls
- * the list as usual, a single horizontal drag pans the enlarged plane, and a two-finger drag pans both
- * axes while pinching. This keeps one gesture model instead of disabling scroll while zoomed.
+ * At fit scale the `LazyColumn` owns vertical scrolling exactly as before. Once zoomed in, list
+ * scrolling is handed to the gesture layer so a one-finger drag can pan both axes: the vertical part
+ * scrolls the page list and any remainder pans the transform, while the horizontal part pans freely.
+ * Multi-touch pinches and pans both axes with the focal point preserved.
  */
 @Composable
 private fun PagedPreviewBody(
@@ -466,10 +506,23 @@ private fun PagedPreviewBody(
             start = 10.dp,
             top = PreviewLayout.HEADER_HEIGHT_DP.dp,
             end = 10.dp,
-            bottom = PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP.dp
+            // Symmetric top/bottom insets for a single page centre it in the card, which also makes
+            // the transform's vertical pan bound exact. Multi-page documents keep the smaller
+            // reserve so the last page can scroll clear of the floating pill.
+            bottom = if (count == 1) {
+                PreviewLayout.HEADER_HEIGHT_DP.dp
+            } else {
+                PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP.dp
+            }
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp * pageWidthFraction),
-        userScrollEnabled = true
+        // A single page is centred in the space between header and reserve, so its own layout
+        // height is also the correct pan bound. Multiple pages keep the truthful document flow.
+        verticalArrangement = if (count == 1) {
+            Arrangement.Center
+        } else {
+            Arrangement.spacedBy(10.dp * pageWidthFraction)
+        },
+        userScrollEnabled = !zoomed
     ) {
         items(count) { index ->
             PreviewPage(
@@ -494,12 +547,16 @@ private fun PreviewPage(
     val size = state.pageSizes.getOrNull(index)
     val aspect = size?.aspect ?: (1f / 1.414f)
     val bitmap = state.pageBitmaps[index]?.takeIf { !it.isRecycled }
+    val pageShape = RoundedCornerShape(10.dp)
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier.fillMaxWidth(widthFraction)
                 .aspectRatio(aspect)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(pageShape)
                 .background(Color.White)
+                // A hairline, not a border box: it separates the page from the glass surface
+                // without touching the rendered pixels inside the page.
+                .border(1.dp, Color.Black.copy(alpha = 0.06f), pageShape)
         ) {
             if (bitmap != null) {
                 val image = remember(bitmap) { bitmap.asImageBitmap() }
@@ -517,60 +574,65 @@ private fun PreviewPage(
 }
 
 /**
- * Pinch/pan that cooperates with list scrolling at every zoom level.
+ * One gesture system for the whole zoom range.
  *
- * Multi-touch always owns the gesture (pinch plus two-finger pan). With one finger the list keeps
- * vertical scrolling; when zoomed in, a deliberate horizontal drag becomes a pan of the enlarged
- * plane instead. The transform detector runs on the initial pass so a pinch is never stolen halfway
- * by the list, while still leaving vertical single-finger drags to the `LazyColumn`.
+ * - At fit (scale ≤ 1) this detector stays out of the way: the `LazyColumn` keeps its normal
+ *   vertical scrolling and no pan offsets exist.
+ * - Multi-touch always owns the gesture: pinch plus two-finger translation in both axes, with the
+ *   focal point preserved.
+ * - Zoomed in, a one-finger drag pans the enlarged document in both axes. For a single-page
+ *   document the vertical component first drives the page list and the remainder pans the
+ *   transform, so both page edges are reachable; a multi-page document scrolls through its list and
+ *   stops cleanly at the document boundary.
+ *
+ * The detector runs on the initial pass so a pinch is never stolen halfway, and consumes only when
+ * it actually moved something, leaving double-tap and normal scrolling intact.
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewTransformGestures(
     transform: () -> PageTransform,
+    onVerticalDrag: (Float) -> Float,
     onGesture: (centroid: Offset, pan: Offset, zoom: Float, width: Float, height: Float) -> Unit
 ) {
-    val horizontalSlop = viewConfiguration.touchSlop
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         var multiTouch = false
-        var horizontalPan = false
-        var totalX = 0f
-        var totalY = 0f
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             if (event.changes.count { it.pressed } > 1) multiTouch = true
             val pan = event.calculatePan()
             val zoom = event.calculateZoom()
-            if (multiTouch) {
-                if (pan != Offset.Zero || zoom != 1f) {
-                    onGesture(
-                        event.calculateCentroid(useCurrent = true),
-                        pan,
-                        zoom,
-                        size.width.toFloat(),
-                        size.height.toFloat()
-                    )
-                    event.changes.forEach { if (it.pressed) it.consume() }
-                }
-            } else if (transform().isZoomed) {
-                totalX += pan.x
-                totalY += pan.y
-                if (!horizontalPan &&
-                    abs(totalX) > horizontalSlop &&
-                    abs(totalX) > abs(totalY)
-                ) {
-                    horizontalPan = true
-                }
-                if (horizontalPan) {
-                    if (pan.x != 0f) {
+            when {
+                multiTouch -> {
+                    if (pan != Offset.Zero || zoom != 1f) {
                         onGesture(
                             event.calculateCentroid(useCurrent = true),
-                            Offset(pan.x, 0f),
+                            pan,
+                            zoom,
+                            size.width.toFloat(),
+                            size.height.toFloat()
+                        )
+                        event.changes.forEach { if (it.pressed) it.consume() }
+                    }
+                }
+                transform().isZoomed -> {
+                    // Scrolling the list counts as movement even when it consumes the whole
+                    // delta; the leftover (if any) becomes a real vertical transform pan. The
+                    // horizontal component is always a transform pan. They are combined into a
+                    // single update so a diagonal drag cannot overwrite itself.
+                    val leftoverY = if (pan.y != 0f) onVerticalDrag(pan.y) else 0f
+                    val panX = pan.x
+                    if (panX != 0f || leftoverY != 0f) {
+                        onGesture(
+                            event.calculateCentroid(useCurrent = true),
+                            Offset(panX, leftoverY),
                             1f,
                             size.width.toFloat(),
                             size.height.toFloat()
                         )
                     }
-                    event.changes.forEach { if (it.pressed) it.consume() }
+                    if (panX != 0f || pan.y != 0f) {
+                        event.changes.forEach { if (it.pressed) it.consume() }
+                    }
                 }
             }
         } while (event.changes.any { it.pressed })
@@ -597,7 +659,7 @@ private fun Header(
     Column(
         Modifier.fillMaxWidth()
             .height(PreviewLayout.HEADER_HEIGHT_DP.dp)
-            .previewGlass(backdrop, glass, RoundedCornerShape(topStart = PreviewLayout.CARD_CORNER_DP.dp, topEnd = PreviewLayout.CARD_CORNER_DP.dp), blur = 12.dp)
+            .previewGlass(backdrop, glass, RoundedCornerShape(topStart = PreviewLayout.CARD_CORNER_DP.dp, topEnd = PreviewLayout.CARD_CORNER_DP.dp), blur = 12.dp, bottomEdge = false)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(onDragEnd = onDragEnd, onDragCancel = onDragEnd) { change, amount ->
                     change.consume()
@@ -626,7 +688,6 @@ private fun Header(
             }
             PreviewGlassButton(Icons.Rounded.Close, closeLabel, onClose, backdrop, glass, size = 40.dp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(glass.inkFaint.copy(alpha = 0.65f)))
     }
 }
 
@@ -653,11 +714,14 @@ private fun PreviewMenu(
 }
 
 /**
- * The single Open action, matching the reference: a compact blue capsule floating over the page near
- * the bottom. It is not a footer band, so document content stays visible behind and around it.
+ * The single Open action: a liquid-glass capsule floating over the page near the bottom. It is not
+ * a footer band, so document content stays visible through and around it. Position and click path
+ * are unchanged; only the surface moved from a flat accent fill to the shared glass stack.
  */
 @Composable
 private fun FloatingOpenAction(
+    backdrop: Backdrop,
+    glass: PreviewGlassState,
     accent: Color,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
@@ -666,13 +730,12 @@ private fun FloatingOpenAction(
         onClick = onOpen,
         label = stringResource(R.string.quick_preview_open),
         accent = accent,
+        backdrop = backdrop,
+        glass = glass,
         modifier = modifier
             .height(PreviewLayout.FLOATING_ACTION_HEIGHT_DP.dp)
-            .widthIn(min = 132.dp)
-            .shadow(12.dp, CircleShape),
-        icon = Icons.Rounded.OpenInNew,
-        shape = CircleShape,
-        contentPadding = PaddingValues(horizontal = 22.dp)
+            .widthIn(min = 132.dp),
+        icon = Icons.Rounded.OpenInNew
     )
 }
 
