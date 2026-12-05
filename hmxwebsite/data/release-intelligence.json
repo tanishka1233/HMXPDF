@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "tanishka1233/HMXPDF",
-  "generated_at_utc": "2026-12-04T05:59:57Z",
+  "generated_at_utc": "2026-12-05T14:26:14Z",
   "source": "GitHub REST API /repos/{repo}/releases (asset download_count)",
   "source_url": "https://api.github.com/repos/tanishka1233/HMXPDF/releases",
   "disclaimers": [
@@ -13,17 +13,17 @@
   "totals": {
     "releases": 1,
     "releases_with_apk": 1,
-    "apk_downloads": 5,
+    "apk_downloads": 0,
     "installable_apk_downloads": 0,
-    "apk_bundle_downloads": 5,
-    "assets": 2
+    "apk_bundle_downloads": 0,
+    "assets": 4
   },
   "latest_release": {
     "tag": "v2.1.1",
     "title": "HMXPDF v2.1.1 \u2014 Official Android Release",
     "published_at": "2026-11-18T17:25:39Z",
     "url": "https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1",
-    "apk_downloads": 5
+    "apk_downloads": 0
   },
   "releases": [
     {
@@ -40,10 +40,10 @@
           "kind": "apk_bundle_zip",
           "kind_label": "APK ZIP (multi-ABI bundle)",
           "abi": "multi",
-          "size": 132886048,
-          "download_count": 5,
+          "size": 133611121,
+          "download_count": 0,
           "content_type": "application/zip",
-          "digest": "18ed388d55426626fc7f02f90f883d8d9426a61fb2742c43fa02925016c34e5e",
+          "digest": "e11a6c87edfbf0b04c0180e38f95ae00838df8f29346d75c6ffa343368955feb",
           "browser_download_url": "https://github.com/tanishka1233/HMXPDF/releases/download/v2.1.1/HMXPDF-v2.1.1-Android-APKs.zip",
           "state": "uploaded"
         },
@@ -53,60 +53,101 @@
           "kind_label": "Checksum or text file",
           "abi": "none",
           "size": 97,
-          "download_count": 4,
-          "content_type": "text/plain",
-          "digest": "d7a7fd1fee5d3c5cc449998fef8ff594c241aafb9050aa0ddad7a7a34cab6879",
+          "download_count": 0,
+          "content_type": "application/octet-stream",
+          "digest": "b29263dc4ea526ac1831c8694a5f56627c540f51b4a50a22f18ce58462e644cd",
           "browser_download_url": "https://github.com/tanishka1233/HMXPDF/releases/download/v2.1.1/HMXPDF-v2.1.1-Android-APKs.zip.sha256",
+          "state": "uploaded"
+        },
+        {
+          "name": "HMXPDF-v2.1.1-universal.apk",
+          "kind": "apk",
+          "kind_label": "Installable APK",
+          "abi": "universal",
+          "size": 86288761,
+          "download_count": 0,
+          "content_type": "application/vnd.android.package-archive",
+          "digest": "1e72ea20c17444f95cb4ac8222078cb4191e810d337e342106f3719c85187ada",
+          "browser_download_url": "https://github.com/tanishka1233/HMXPDF/releases/download/v2.1.1/HMXPDF-v2.1.1-universal.apk",
+          "state": "uploaded"
+        },
+        {
+          "name": "HMXPDF-v2.1.1-universal.apk.sha256",
+          "kind": "checksum",
+          "kind_label": "Checksum or text file",
+          "abi": "none",
+          "size": 94,
+          "download_count": 0,
+          "content_type": "application/octet-stream",
+          "digest": "f0afddd0f77c97b69aab0ce3b101165a8e76ddffb3f42c43154d51c855825d98",
+          "browser_download_url": "https://github.com/tanishka1233/HMXPDF/releases/download/v2.1.1/HMXPDF-v2.1.1-universal.apk.sha256",
           "state": "uploaded"
         }
       ],
-      "apk_downloads": 5,
+      "apk_downloads": 0,
       "installable_apk_downloads": 0,
-      "apk_asset_count": 1,
+      "apk_asset_count": 2,
       "counted_assets": [
         {
           "name": "HMXPDF-v2.1.1-Android-APKs.zip",
           "kind": "apk_bundle_zip",
           "abi": "multi",
-          "download_count": 5
+          "download_count": 0
+        },
+        {
+          "name": "HMXPDF-v2.1.1-universal.apk",
+          "kind": "apk",
+          "abi": "universal",
+          "download_count": 0
         }
       ],
       "downloads_by_abi": {
-        "multi": 5
+        "multi": 0,
+        "universal": 0
       },
       "top_asset": {
-        "asset_name": "HMXPDF-v2.1.1-Android-APKs.zip",
-        "abi": "multi",
-        "download_count": 5
+        "asset_name": "HMXPDF-v2.1.1-universal.apk",
+        "abi": "universal",
+        "download_count": 0
       },
       "excluded_assets": [
         {
           "name": "HMXPDF-v2.1.1-Android-APKs.zip.sha256",
           "kind": "checksum",
-          "download_count": 4,
+          "download_count": 0,
+          "reason": "not an APK package download"
+        },
+        {
+          "name": "HMXPDF-v2.1.1-universal.apk.sha256",
+          "kind": "checksum",
+          "download_count": 0,
           "reason": "not an APK package download"
         }
       ],
-      "share_percent": 100.0
+      "share_percent": 0.0
     }
   ],
   "downloads_by_abi": {
     "multi": {
-      "downloads": 5,
-      "percent": 100.0
+      "downloads": 0,
+      "percent": 0.0
+    },
+    "universal": {
+      "downloads": 0,
+      "percent": 0.0
     }
   },
   "most_downloaded_variant": {
-    "abi": "multi",
-    "label": "APK ZIP (multi-ABI)",
-    "downloads": 5,
-    "percent": 100.0
+    "abi": "universal",
+    "label": "Universal",
+    "downloads": 0,
+    "percent": 0.0
   },
   "release_comparison": [
     {
       "tag": "v2.1.1",
       "published_at": "2026-11-18T17:25:39Z",
-      "apk_downloads": 5,
+      "apk_downloads": 0,
       "delta_from_previous": null
     }
   ],
@@ -130,6 +171,11 @@
       "date": "2026-12-04",
       "captured_at_utc": "2026-12-04T05:59:57Z",
       "total_apk_downloads": 5
+    },
+    {
+      "date": "2026-12-05",
+      "captured_at_utc": "2026-12-05T14:26:14Z",
+      "total_apk_downloads": 0
     }
   ],
   "cloud_tests": {
