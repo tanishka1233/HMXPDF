@@ -1,6 +1,7 @@
 # Phase 1 implementation report — security and release hardening
 
-Status: implemented on a topic branch, not pushed, not merged, not released.
+Status: implemented, pushed to a topic branch and validated by cloud CI. Not merged
+and not released.
 Date: 2026-12-06
 
 ## Scope
@@ -163,8 +164,32 @@ Validation performed on this device (no APK build):
 - `git status` reviewed before committing; the only pre-existing untracked path
   was the comparison documentation created earlier.
 
-Cloud CI has not been triggered yet. Per the approval rules it runs only after
-this implementation is reviewed and the push is authorized.
+## Cloud CI results
+
+The branch was pushed and the Android workflow was dispatched with
+`build_signed_release=true`.
+
+- Successful run: https://github.com/tanishka1233/HMXPDF/actions/runs/47590186402
+  (commit `dcd6a4a`)
+  - `build` (6m46s): wrapper checksum check, `testPlayDebugUnitTest`, `lintPlayDebug`,
+    debug APK build and upload — passed.
+  - `release` (9m24s): signing-secret validation, keystore fingerprint comparison,
+    `:app:verifyReleaseKey`, signed release APK, signed release bundle,
+    `apksigner` certificate verification, bundle not-debug check and artifact
+    uploads — passed.
+  - `release-guard` (36s): release and aggregate tasks reject missing signing —
+    passed.
+- Earlier run on `a10b7de`:
+  https://github.com/tanishka1233/HMXPDF/actions/runs/47589308644
+  - `build` passed, but the release job failed after the certificate match because
+    Gradle's configuration cache rejected script-object references in the task
+    action. Commit `dcd6a4a` passes the values as task inputs, and the rerun above
+    passed every job.
+
+The only annotations are pre-existing GitHub deprecation warnings for
+`actions/checkout@v4`, `actions/setup-java@v4`, `gradle/actions/setup-gradle@v4`
+and `actions/upload-artifact@v4` running on Node.js 24. They do not fail the
+build and were not changed in this phase.
 
 ## Files changed
 
@@ -206,7 +231,8 @@ Tests and documentation:
 | `3f6d7c2` | security: expose image editor exports through FileProvider |
 | `c2e2a3d` | build: read release key credentials at task execution time |
 | `c55d833` | test: assert URL-to-PDF enables Safe Browsing |
-| this report | docs: describe Phase 1 security and release checks |
+| `dcd6a4a` | build: make release key verification configuration-cache compatible |
+| this report | docs: record Phase 1 CI results |
 
 ## Known limitations and confirmation needed
 
@@ -220,8 +246,9 @@ Tests and documentation:
    per-WebView flag on API 26+. On API 23–25 there is no `safeBrowsingEnabled`
    setting; those versions use the platform default without the per-WebView
    override. This is the most granular behavior the platform supports.
-3. No local APK build was run, per the device constraint. Compilation, lint,
-   unit tests and release signing checks must be confirmed by cloud CI.
+3. No local APK build was run, per the device constraint. Cloud CI confirmed
+   compilation, lint, JVM tests and both debug and signed-release signing checks
+   in run 47590186402.
 
 ## Rollback
 
@@ -232,5 +259,5 @@ exposure or backup gaps this phase closed.
 
 ## Stop point
 
-Phase 1 is complete pending review and CI. Phase 2 has not been started. The
-default branch, release tag and remote history are untouched.
+Phase 1 is complete and CI is green. Phase 2 has not been started. The default
+branch and release tag were not modified; only the feature branch was pushed.
