@@ -104,17 +104,15 @@ compiler already in the Gradle cache. No APK was built on this device.
 
 ## Validation
 
-Android build workflow run:
-`https://github.com/tanishka1233/HMXPDF/actions/runs/47631793744`
-(commit `c51a06f`, `workflow_dispatch`).
+Android build workflow runs (both `workflow_dispatch`):
 
-Result: **passed**.
+| Run | Commit | Result |
+|---|---|---|
+| `47631793744` | `c51a06f` (implementation tip) | passed — `build` 8m, `release-guard` 1m; `release` skipped by design |
+| `47632697979` | `3062702` (report commit) | passed — `build` 10m7s, `release-guard` 43s; `release` skipped by design |
 
-| Job | Result |
-|---|---|
-| `build` | passed — JVM unit tests, Android lint, debug APK, instrumentation test APK |
-| `release-guard` | passed — release/aggregate tasks reject missing signing |
-| `release` | skipped by design (unsigned dispatch input) |
+The `build` job runs the JVM unit tests, Android lint, the debug APK and the instrumentation
+test APK. Subsequent documentation-only commits do not change code or tests.
 
 Device instrumentation execution was not part of this run. It remains unavailable without
 optional GCP credentials, so this report does not claim any on-device result. If a cloud-device
