@@ -2,7 +2,9 @@
 
 This roadmap sequences the recommendations in `09_RECOMMENDED_IMPROVEMENTS.md`. Phases are started
 only after the user reviews the comparison and explicitly approves them. Phase 1 and Phase 2 are
-implemented; Phase 3 and later are not started.
+implemented and merged. Phase 3 is implemented on
+`feature/hmxpdf-phase3-document-open-contract` and awaits review; it is not merged. Phase 4 and
+later are not started.
 
 **Principles**
 - Preserve HMXPDF's architecture, branding, package name, UI/UX and remotes.
