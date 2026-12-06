@@ -233,32 +233,45 @@ val releaseStoreFileForVerification: File? = releaseStoreFilePath?.let { rootPro
 val verifyReleaseKey = tasks.register("verifyReleaseKey") {
     group = "verification"
     description = "Verifies the release keystore certificate SHA-256 against the pinned fingerprint."
+
+    // Pass configuration-time values as task inputs. The action then reads them from the task,
+    // not from script-level properties, which keeps it compatible with Gradle's configuration
+    // cache. Only public values and paths are stored; credentials are read at execution time.
+    inputs.property("hasReleaseSigning", hasReleaseSigning)
+    inputs.property("expectedFingerprint", pinnedReleaseCertSha256 ?: "")
+    inputs.property("rootDir", rootDirForVerification.absolutePath)
+    inputs.property("storeFilePath", releaseStoreFileForVerification?.absolutePath ?: "")
+
     doLast {
-        if (!hasReleaseSigning) {
+        if (!(inputs.properties["hasReleaseSigning"] as Boolean)) {
             logger.lifecycle(
                 "verifyReleaseKey: no release signing configured; skipped. " +
                     "The existing signing guard still rejects release artifact tasks."
             )
             return@doLast
         }
-        val expected = pinnedReleaseCertSha256
+        val expected = (inputs.properties["expectedFingerprint"] as String)
+            .takeIf { it.isNotEmpty() }
             ?: throw GradleException(
                 "No pinned release certificate fingerprint. Set hmxpdf.releaseCertSha256 in " +
                     "gradle.properties before building a release artifact."
             )
         // Read credentials at execution time. They must not be captured by the configuration
         // cache, which serializes task state to disk.
+        val rootDir = File(inputs.properties["rootDir"] as String)
         val localProperties = Properties().apply {
-            val file = File(rootDirForVerification, "key.properties")
+            val file = File(rootDir, "key.properties")
             if (file.isFile) file.inputStream().use { load(it) }
         }
         fun credential(property: String, envKey: String): String? =
             localProperties.getProperty(property)?.takeIf { it.isNotBlank() }
                 ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
 
-        val storeFile = releaseStoreFileForVerification
+        val configuredStorePath = (inputs.properties["storeFilePath"] as String)
+            .takeIf { it.isNotEmpty() }
+        val storeFile = configuredStorePath?.let { File(it) }
             ?: credential("storeFile", "CLEARPDF_UPLOAD_STORE_FILE")
-                ?.let { File(rootDirForVerification, it) }
+                ?.let { File(rootDir, it) }
             ?: throw GradleException("Release keystore path is not configured.")
         if (!storeFile.isFile) {
             throw GradleException("Release keystore not found at the configured path.")
