@@ -358,6 +358,17 @@ class PreviewContractTest {
         assertEquals(PreviewKind.UNSUPPORTED, PreviewKindResolver.kindOf(null, null))
     }
 
+    @Test fun previewKindUsesTheSameConflictPolicyAsTheViewer() {
+        // A provider can pair any MIME with any name. A concrete extension now wins everywhere.
+        assertEquals(PreviewKind.IMAGE, PreviewKindResolver.kindOf("photo.jpg", "application/pdf"))
+        assertEquals(PreviewKind.OFFICE, PreviewKindResolver.kindOf("report.docx", "application/pdf"))
+        assertEquals(PreviewKind.PDF, PreviewKindResolver.kindOf("report.pdf", "image/png"))
+        // An opaque name has no extension, so MIME supplies the answer.
+        assertEquals(PreviewKind.PDF, PreviewKindResolver.kindOf("document/1234", "application/pdf"))
+        // A known binary stays unsupported even when a sender calls it text.
+        assertEquals(PreviewKind.UNSUPPORTED, PreviewKindResolver.kindOf("archive.zip", "text/plain"))
+    }
+
     @Test fun officePreviewIsGatedBySize() {
         assertTrue(PreviewLimits.officePreviewAllowed(0L))
         assertTrue(PreviewLimits.officePreviewAllowed(-1L))
