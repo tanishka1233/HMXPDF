@@ -132,6 +132,16 @@ class QuickPreviewActivity : ComponentActivity() {
         viewModel.load(accepted)
     }
 
+    /**
+     * Forward process memory pressure to the preview cache. The ViewModel keeps the pages that are
+     * on screen and releases the rest, so a large document does not pin its bitmaps while the
+     * system is reclaiming memory.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        viewModel.onTrimMemory(level)
+    }
+
     // ── Intent handling ───────────────────────────────────────────────────────
 
     private fun parseIntent(): PreviewIntentResult {

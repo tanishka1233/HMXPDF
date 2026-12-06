@@ -17,8 +17,10 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,9 +37,10 @@ import kotlinx.coroutines.withContext
  * request and the existing state is reused.
  *
  * Resource discipline:
- *  - the PDF renderer is opened, asked for exactly one page, and closed immediately;
+ *  - the PDF renderer is kept only for this preview session and closed off the main thread;
  *  - Office conversion output written by [UniversalDocumentConverter] is deleted after rendering;
- *  - the live bitmap is released in [onCleared], which runs when the preview window really goes.
+ *  - page bitmaps are bounded by an explicit cache policy and released in [onCleared], which runs
+ *    when the preview window really goes.
  */
 class QuickPreviewViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -58,6 +61,24 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
     private val renderLock = Mutex()
     private var loadGeneration = 0
 
+    /** Viewport reported by the composition; used to decide what memory pressure may release. */
+    private var firstVisiblePage: Int? = null
+    private var lastVisiblePage: Int? = null
+
+    /**
+     * Pages whose bitmaps the preview is allowed to publish. `null` means "no ready document yet";
+     * an empty set means memory pressure asked for everything to be released.
+     */
+    private var retainedPages: Set<Int>? = null
+    private var closed = false
+
+    /**
+     * Closing a [PdfViewerImpl] can wait for a native render that is already holding its lock, so
+     * session teardown never runs on the main thread. This scope outlives [viewModelScope] because
+     * the last close happens in [onCleared], after the ViewModel scope has been cancelled.
+     */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     fun load(request: PreviewRequest) {
         val key = "${request.uri}|${request.mimeType}|${request.itemCount}"
         if (key == loadedKey) return
@@ -65,7 +86,12 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         lastRequest = request
         val generation = ++loadGeneration
         job?.cancel()
-        releaseSession()
+        job = null
+        val previous = detachSession()
+        previous?.let { session -> cleanupScope.launch { closeSession(session) } }
+        firstVisiblePage = null
+        lastVisiblePage = null
+        retainedPages = null
         _state.value = PreviewState.Loading(request.nameHint)
         job = viewModelScope.launch(Dispatchers.IO) { runLoad(request, key, generation) }
     }
@@ -103,19 +129,31 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
             val mime = request.mimeType ?: runCatching { app.contentResolver.getType(uri) }.getOrNull()
             when (PreviewKindResolver.kindOf(displayName, mime)) {
                 PreviewKind.PDF -> loadPdf(app, uri, displayName, displaySize, mime, generation)
-                PreviewKind.IMAGE -> loadImage(app, uri, displayName, displaySize, mime)
-                PreviewKind.TEXT -> loadText(app, uri, displayName, displaySize, mime)
+                PreviewKind.IMAGE -> loadImage(app, uri, displayName, displaySize, mime, generation)
+                PreviewKind.TEXT -> loadText(app, uri, displayName, displaySize, mime, generation)
                 PreviewKind.OFFICE -> loadOffice(app, uri, displayName, displaySize, mime, generation)
-                PreviewKind.UNSUPPORTED ->
-                    publishProblem(displayName, displaySize, PreviewFailureKind.UNSUPPORTED, null)
+                PreviewKind.UNSUPPORTED -> withContext(Dispatchers.Main) {
+                    if (!closed && generation == loadGeneration) {
+                        publishProblem(
+                            displayName,
+                            displaySize,
+                            PreviewFailureKind.UNSUPPORTED,
+                            null
+                        )
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            if (job?.isActive == false || generation != loadGeneration) return
+            if (closed || generation != loadGeneration) return
             val kind = PreviewErrors.classify(failure)
             Log.w("QuickPreview", "Preview failed for $key (${failure.javaClass.simpleName})", failure)
-            publishProblem(displayName, displaySize, kind, failure.message)
+            withContext(Dispatchers.Main) {
+                if (!closed && generation == loadGeneration) {
+                    publishProblem(displayName, displaySize, kind, failure.message)
+                }
+            }
         }
     }
 
@@ -162,27 +200,32 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 thumbnailWidth(viewer, opened)
             ) ?: throw IOException("PDF page could not be rendered")
 
-            // Adopt and publish on the main thread: load()/releaseSession() also run there, so a
+            // Adopt and publish on the main thread: load()/detachSession() also run there, so a
             // document switch can never interleave between the generation check and adoption.
-            withContext(Dispatchers.Main) {
-                if (generation != loadGeneration) {
-                    bitmap.recycle()
-                    return@withContext
-                }
-                adoptSession(viewer, opened, listOfNotNull(fallbackCopy))
-                openedDoc = null
-                fallbackCopy = null
-                publishReady(
-                    PreviewState.Ready(
-                        name = name,
-                        sizeBytes = size,
-                        kind = PreviewKind.PDF,
-                        mimeType = mime ?: "application/pdf",
-                        pageCount = pageCount,
-                        pageSizes = sizes,
-                        pageBitmaps = mapOf(0 to bitmap)
+            try {
+                withContext(Dispatchers.Main) {
+                    if (closed || generation != loadGeneration) {
+                        bitmap.recycle()
+                        return@withContext
+                    }
+                    adoptSession(viewer, opened, listOfNotNull(fallbackCopy))
+                    openedDoc = null
+                    fallbackCopy = null
+                    publishReady(
+                        PreviewState.Ready(
+                            name = name,
+                            sizeBytes = size,
+                            kind = PreviewKind.PDF,
+                            mimeType = mime ?: "application/pdf",
+                            pageCount = pageCount,
+                            pageSizes = sizes,
+                            pageBitmaps = mapOf(0 to bitmap)
+                        )
                     )
-                )
+                }
+            } catch (cancelled: CancellationException) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                throw cancelled
             }
         } finally {
             openedDoc?.let { runCatching { viewer.close(it) } }
@@ -199,7 +242,11 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         generation: Int
     ) {
         if (!PreviewLimits.officePreviewAllowed(size)) {
-            publishProblem(name, size, PreviewFailureKind.TOO_LARGE, null)
+            withContext(Dispatchers.Main) {
+                if (!closed && generation == loadGeneration) {
+                    publishProblem(name, size, PreviewFailureKind.TOO_LARGE, null)
+                }
+            }
             return
         }
 
@@ -245,27 +292,32 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 officeCopy?.let(::add)
                 convertedFile?.takeIf { ownedByConverter(app, it) }?.let(::add)
             }
-            withContext(Dispatchers.Main) {
-                if (generation != loadGeneration) {
-                    bitmap.recycle()
-                    return@withContext
-                }
-                adoptSession(sessionViewer, opened, owned)
-                openedDoc = null
-                viewer = null
-                officeCopy = null
-                convertedFile = null
-                publishReady(
-                    PreviewState.Ready(
-                        name = name,
-                        sizeBytes = size,
-                        kind = PreviewKind.OFFICE,
-                        mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
-                        pageCount = opened.pageCount,
-                        pageSizes = sizes,
-                        pageBitmaps = mapOf(0 to bitmap)
+            try {
+                withContext(Dispatchers.Main) {
+                    if (closed || generation != loadGeneration) {
+                        bitmap.recycle()
+                        return@withContext
+                    }
+                    adoptSession(sessionViewer, opened, owned)
+                    openedDoc = null
+                    viewer = null
+                    officeCopy = null
+                    convertedFile = null
+                    publishReady(
+                        PreviewState.Ready(
+                            name = name,
+                            sizeBytes = size,
+                            kind = PreviewKind.OFFICE,
+                            mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
+                            pageCount = opened.pageCount,
+                            pageSizes = sizes,
+                            pageBitmaps = mapOf(0 to bitmap)
+                        )
                     )
-                )
+                }
+            } catch (cancelled: CancellationException) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                throw cancelled
             }
         } finally {
             openedDoc?.let { doc -> viewer?.let { runCatching { it.close(doc) } } }
@@ -278,12 +330,13 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
 
     // ── Images ───────────────────────────────────────────────────────────────
 
-    private fun loadImage(
+    private suspend fun loadImage(
         app: Application,
         uri: Uri,
         name: String,
         size: Long,
-        mime: String?
+        mime: String?,
+        generation: Int
     ) {
         val bitmap = ImageIo.decode(
             app,
@@ -292,43 +345,58 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
             PreviewLimits.IMAGE_PREVIEW_MAX_PIXELS
         ) ?: throw IOException("Image could not be decoded")
 
-        publishReady(
-            PreviewState.Ready(
-                name = name,
-                sizeBytes = size,
-                kind = PreviewKind.IMAGE,
-                mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
-                bitmap = bitmap,
-                imageWidth = bitmap.width,
-                imageHeight = bitmap.height
-            )
-        )
+        try {
+            withContext(Dispatchers.Main) {
+                if (closed || generation != loadGeneration) {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    return@withContext
+                }
+                publishReady(
+                    PreviewState.Ready(
+                        name = name,
+                        sizeBytes = size,
+                        kind = PreviewKind.IMAGE,
+                        mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
+                        bitmap = bitmap,
+                        imageWidth = bitmap.width,
+                        imageHeight = bitmap.height
+                    )
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            throw cancelled
+        }
     }
 
     // ── Text ─────────────────────────────────────────────────────────────────
 
-    private fun loadText(
+    private suspend fun loadText(
         app: Application,
         uri: Uri,
         name: String,
         size: Long,
-        mime: String?
+        mime: String?,
+        generation: Int
     ) {
         val peek = readTextPeek(app, uri)
-        if (peek.looksBinary) {
-            publishProblem(name, size, PreviewFailureKind.UNSUPPORTED, "binary payload")
-            return
-        }
-        publishReady(
-            PreviewState.Ready(
-                name = name,
-                sizeBytes = size,
-                kind = PreviewKind.TEXT,
-                mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
-                text = peek.text,
-                textTruncated = peek.truncated
+        withContext(Dispatchers.Main) {
+            if (closed || generation != loadGeneration) return@withContext
+            if (peek.looksBinary) {
+                publishProblem(name, size, PreviewFailureKind.UNSUPPORTED, "binary payload")
+                return@withContext
+            }
+            publishReady(
+                PreviewState.Ready(
+                    name = name,
+                    sizeBytes = size,
+                    kind = PreviewKind.TEXT,
+                    mimeType = mime ?: PreviewFileNames.mimeForName(name, null),
+                    text = peek.text,
+                    textTruncated = peek.truncated
+                )
             )
-        )
+        }
     }
 
     // ── Multi-page rendering ─────────────────────────────────────────────────
@@ -339,37 +407,70 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
      * keeps 68 bitmaps in memory.
      */
     fun onViewportChanged(firstVisible: Int, lastVisible: Int, targetWidthPx: Int) {
+        if (closed) return
         val ready = _state.value as? PreviewState.Ready ?: return
         if (!ready.isPaged) return
         val count = ready.pageCount ?: return
         if (count <= 0) return
 
-        val keep = PreviewPaging.keepPages(firstVisible, lastVisible, count)
-        val stale = ready.pageBitmaps.keys.filter { it !in keep }
-        if (stale.isNotEmpty()) {
-            val remaining = ready.pageBitmaps - stale.toSet()
-            _state.value = ready.copy(pageBitmaps = remaining)
-            stale.forEach { page ->
-                pageJobs.remove(page)?.cancel()
-                pendingWidths.remove(page)
-                renderedWidths.remove(page)
-            }
-        }
-
         val first = firstVisible.coerceIn(0, count - 1)
         val last = lastVisible.coerceIn(first, count - 1)
+        firstVisiblePage = first
+        lastVisiblePage = last
+
+        val keep = PreviewPaging.keepPages(first, last, count)
+        val allocations = ready.pageBitmaps.mapValues { (_, bitmap) ->
+            if (bitmap.isRecycled) 0L else bitmap.allocationByteCount.toLong()
+        }
+        val overLimit = PreviewPaging.cacheEvictions(
+            cachedPages = ready.pageBitmaps.keys,
+            firstVisible = first,
+            lastVisible = last,
+            pageCount = count,
+            allocations = allocations
+        )
+        val retained = keep - overLimit
+        retainedPages = retained
+        trimPages(retained)
+
         for (page in first..last) renderPage(page, targetWidthPx)
-        for (page in keep) {
+        for (page in retained) {
             if (page < first || page > last) renderPage(page, targetWidthPx)
         }
     }
 
+    /**
+     * React to process memory pressure by releasing every page outside the visible window and
+     * cancelling their renders. The visible window is deliberately never dropped: its layout does
+     * not change, so the composition would not ask for those pages again and the card would stay
+     * blank after the trim. Dropping the references is enough for the garbage collector; re-cycling
+     * a bitmap here could break a frame that Compose is still drawing. The Activity forwards this
+     * from its own `onTrimMemory`.
+     */
+    fun onTrimMemory(@Suppress("UNUSED_PARAMETER") level: Int) {
+        val ready = _state.value as? PreviewState.Ready ?: return
+        if (!ready.isPaged) return
+        val count = ready.pageCount ?: return
+        if (count <= 0) return
+
+        val keep = PreviewPaging.memoryPressureKeepPages(
+            firstVisiblePage,
+            lastVisiblePage,
+            count
+        )
+        retainedPages = keep
+        trimPages(keep)
+    }
+
     /** Requests one page at [targetWidthPx]; duplicate/in-flight requests are coalesced. */
     fun renderPage(pageIndex: Int, targetWidthPx: Int) {
+        if (closed) return
         val state = _state.value as? PreviewState.Ready ?: return
         if (!state.isPaged) return
         val count = state.pageCount ?: return
         if (pageIndex !in 0 until count) return
+        val retained = retainedPages
+        if (retained != null && pageIndex !in retained) return
         val liveViewer = viewer ?: return
         val liveDocument = document ?: return
 
@@ -400,7 +501,14 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                     }
                 }
                 if (bitmap == null) return@launch
-                if (generation != loadGeneration || document?.uri != documentUri) {
+                if (closed || generation != loadGeneration || document?.uri != documentUri) {
+                    bitmap.recycle()
+                    return@launch
+                }
+                // A trim or a viewport update can happen while the native render is running.
+                // Re-check on the main thread before publishing so an evicted page cannot come
+                // back, and so a cleared ViewModel never publishes a bitmap it no longer owns.
+                if (retainedPages?.contains(pageIndex) != true) {
                     bitmap.recycle()
                     return@launch
                 }
@@ -414,12 +522,14 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 renderedWidths[pageIndex] = usedWidth
                 _state.value = current.copy(pageBitmaps = updated)
             } finally {
-                pageJobs.remove(pageIndex)
-                val pending = pendingWidths.remove(pageIndex)
-                if (pending != null && generation == loadGeneration &&
-                    (renderedWidths[pageIndex] ?: 0) < pending
-                ) {
-                    renderPage(pageIndex, pending)
+                if (!closed) {
+                    pageJobs.remove(pageIndex)
+                    val pending = pendingWidths.remove(pageIndex)
+                    if (pending != null && generation == loadGeneration &&
+                        (renderedWidths[pageIndex] ?: 0) < pending
+                    ) {
+                        renderPage(pageIndex, pending)
+                    }
                 }
             }
         }
@@ -442,18 +552,57 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         ownedFiles += files
     }
 
-    private fun releaseSession() {
+    private data class PreviewSession(
+        val viewer: PdfViewerImpl,
+        val document: PdfDocument?,
+        val files: List<File>
+    )
+
+    /** Detach the live session on the main thread; closing it happens on the cleanup scope. */
+    private fun detachSession(): PreviewSession? {
         pageJobs.values.forEach { it.cancel() }
         pageJobs.clear()
         pendingWidths.clear()
         renderedWidths.clear()
-        viewer?.let { liveViewer ->
-            document?.let { doc -> runCatching { liveViewer.close(doc) } }
+        val session = viewer?.let { liveViewer ->
+            PreviewSession(liveViewer, document, ownedFiles.toList())
         }
         viewer = null
         document = null
-        ownedFiles.forEach { runCatching { it.delete() } }
         ownedFiles.clear()
+        return session
+    }
+
+    /**
+     * Close the renderer under the same lock as page renders: a native render that is already
+     * running must finish before its document is released. The caller is on [cleanupScope], so a
+     * slow native close can never block the main thread.
+     */
+    private suspend fun closeSession(session: PreviewSession) {
+        renderLock.withLock {
+            session.document?.let { doc -> runCatching { session.viewer.close(doc) } }
+        }
+        session.files.forEach { runCatching { it.delete() } }
+    }
+
+    /**
+     * Drop cached pages outside [keep], their jobs and their width bookkeeping. Bitmaps are not
+     * recycled here: the just-published state is immutable, so an in-flight frame may still draw
+     * the old bitmap. Removing the references makes them collectable, and [onCleared] recycles the
+     * final state when the window is really gone.
+     */
+    private fun trimPages(keep: Set<Int>) {
+        val ready = _state.value as? PreviewState.Ready ?: return
+        if (!ready.isPaged) return
+        val stale = ready.pageBitmaps.keys.filter { it !in keep }
+        if (stale.isEmpty()) return
+        val remaining = ready.pageBitmaps - stale.toSet()
+        _state.value = ready.copy(pageBitmaps = remaining)
+        stale.forEach { page ->
+            pageJobs.remove(page)?.cancel()
+            pendingWidths.remove(page)
+            renderedWidths.remove(page)
+        }
     }
 
     /**
@@ -581,6 +730,7 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         // reference it. The old state becomes unreachable and is collected; onCleared releases the
         // one the card owns when the window really closes.
         _state.value = next
+        retainedPages = if (next.isPaged) setOf(0) else emptySet()
         // A preview that actually rendered is a successfully opened document: give it the same
         // Recents row a direct open would. The write is snapshotted and handed to an
         // application-scoped worker so finishing the preview cannot cancel it.
@@ -599,14 +749,17 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
     }
 
     override fun onCleared() {
+        closed = true
         job?.cancel()
         job = null
-        releaseSession()
+        val session = detachSession()
+        retainedPages = emptySet()
         val current = _state.value as? PreviewState.Ready
         current?.pageBitmaps?.values
             ?.distinctBy { System.identityHashCode(it) }
             ?.forEach { if (!it.isRecycled) it.recycle() }
         current?.bitmap?.let { if (!it.isRecycled) it.recycle() }
+        session?.let { live -> cleanupScope.launch { closeSession(live) } }
         super.onCleared()
     }
 }
