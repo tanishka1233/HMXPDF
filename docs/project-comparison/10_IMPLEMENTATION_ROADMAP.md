@@ -1,7 +1,8 @@
 # 10 — Implementation Roadmap
 
-This roadmap sequences the recommendations in `09_RECOMMENDED_IMPROVEMENTS.md`. It is a plan only.
-No work starts until the user reviews the comparison and explicitly approves a phase.
+This roadmap sequences the recommendations in `09_RECOMMENDED_IMPROVEMENTS.md`. Phases are started
+only after the user reviews the comparison and explicitly approves them. Phase 1 and Phase 2 are
+implemented; Phase 3 and later are not started.
 
 **Principles**
 - Preserve HMXPDF's architecture, branding, package name, UI/UX and remotes.
@@ -27,6 +28,9 @@ Exit criteria:
 ---
 
 ## Phase 1 — Security and release hardening (P0)
+
+**Status:** Implemented and merged into the default branch `release/hmxpdf-2.1.1-build` at
+`ee48f84`; validation is recorded in `PHASE_1_IMPLEMENTATION_REPORT.md`.
 
 **Items:** R2 (FileProvider/backup), R3 (certificate fingerprint + Gradle checksum), R4 (Safe
 Browsing scope).
@@ -55,6 +59,9 @@ Exit criteria:
 ---
 
 ## Phase 2 — Preview stability and tests (P0/P1)
+
+**Status:** Implemented on `feature/hmxpdf-phase2-preview-stability`, branched from the Phase 1
+merge `ee48f84`; validation is recorded in `PHASE_2_IMPLEMENTATION_REPORT.md`.
 
 **Items:** R1 (memory/trim), R5 (instrumentation tests).
 
@@ -162,7 +169,7 @@ implementation as default, benchmark, and explicitly avoid merging Artefact.
 ## Cross-phase quality gates
 
 Every phase must:
-- Keep `main` untouched; work on a feature branch; merge to the default branch only after review.
+- Keep the default branch untouched; work on a feature branch and merge only after review.
 - Pass `./gradlew testPlayDebugUnitTest :pdf-core:test :ocr-core:test`, `lintPlayDebug`,
   `assemblePlayDebug`, and `release-guard`.
 - Add or update tests for the changed behaviour.

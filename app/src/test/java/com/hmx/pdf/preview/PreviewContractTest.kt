@@ -14,8 +14,9 @@ import org.junit.Test
  * JVM tests for everything Quick Preview decides before or without touching Android: intent
  * parsing, kind/MIME resolution, safe names, size formatting, drag thresholds, failure mapping,
  * bounded text peeking, temp cleanup and resource release. The Activity, ViewModel and Compose
- * card are exercised by the project's compile/lint gates and by manual device checks (documented
- * in docs/QUICK_PREVIEW_TEST_REPORT.md).
+ * card are compiled by the project's build/lint gates and exercised on device by
+ * `QuickPreviewInstrumentationTest`; the test evidence is recorded in
+ * docs/HMXPDF_QUICK_PREVIEW_TEST_REPORT.md.
  */
 class PreviewContractTest {
 

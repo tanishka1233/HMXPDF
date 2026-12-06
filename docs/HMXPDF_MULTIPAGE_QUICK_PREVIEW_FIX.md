@@ -281,19 +281,35 @@ No format, button, menu, colour or typography was added or removed.
 
 ## Memory behaviour
 
-- One page raster per visible page plus one neighbour each side; older pages are evicted.
-- Page rasters are capped at 6 MiB; first-page thumbnails still use the existing phone-sized
-  `thumbnailWidth` bound.
+- One page raster per visible page plus one neighbour each side; older pages are evicted by the
+  viewport window.
+- `PreviewPaging` also enforces an explicit, viewer-independent cache ceiling:
+  `MAX_CACHED_PAGES = 6` and `MAX_CACHE_BYTES = 48 MiB` (ARGB_8888). Visible pages are never
+  evicted; the nearest neighbours are kept until the page/byte budget is met and the farthest are
+  dropped first. A single page render is still capped at 6 MiB of pixels; first-page thumbnails use
+  the existing phone-sized `thumbnailWidth` bound.
+- `QuickPreviewActivity.onTrimMemory` forwards process memory pressure to
+  `QuickPreviewViewModel.onTrimMemory`. The last visible window is always kept (or page 0 before the
+  first viewport), and every other page is dropped with its in-flight job cancelled. Visible pages
+  are never dropped: their layout does not change, so the composition would not request them again
+  and the card would stay blank. Dropped bitmaps become collectable; they are not recycled while a
+  frame may still be drawing them.
 - Zoomed rendering is debounced (300 ms), capped at 2.5× the base width, and reuses the cache: a
   page already rendered at least as wide as the request is not rendered again. The zoom target is
   clamped with the same `MAX_PAGE_PIXELS` rule *before* the cache comparison, so a zoom above the
   cap cannot queue the same render forever.
-- Only one renderer is open per preview.
+- Only one renderer is open per preview. PDF/Office session teardown (renderer close plus temp-file
+  deletion) runs on a background cleanup scope, so a native render cannot block the main thread
+  during a document switch, retry or `onCleared`.
 - Page jobs, the document and temporary Office files are released on document switch, retry and
-  `onCleared`.
+  `onCleared`. A render result is published only when its load generation, document URI and
+  retained-page membership are still current; stale results are recycled instead of re-adding an
+  evicted page.
+- Image and text loads now check the load generation before publishing, so a slow decode cannot
+  overwrite a newer preview or record the wrong Recents entry.
 - Recycled bitmaps are never published; bitmaps that are still being drawn are not force-recycled
-  during eviction (the old state becomes unreachable and is collected). `onCleared` performs the
-  final explicit recycle when the window really closes.
+  during viewport or memory-pressure eviction (the old state becomes unreachable and is collected).
+  `onCleared` performs the final explicit recycle when the window really closes.
 
 ## Tests
 
@@ -316,6 +332,29 @@ Added `app/src/test/java/com/hmx/pdf/preview/PreviewPagingTest.kt`:
   margin and a bounded maximum width;
 - one-finger pan updates both `offsetX` and `offsetY`, can reach all four edges, and portrait and
   landscape pages both have real vertical pan range when enlarged.
+
+Added `app/src/test/java/com/hmx/pdf/preview/PreviewMemoryPolicyTest.kt`:
+
+- the explicit page limit keeps visible pages and evicts farthest pages first;
+- nearest neighbours win over distant ones;
+- the byte budget evicts in the same order and visible pages are never evicted even when they are
+  over budget;
+- empty and out-of-range caches are handled without crashing;
+- the memory-pressure keep set contains the visible window, or page 0 before a viewport exists;
+- the cache constants are explicit and smaller than a 68-page document.
+
+Added `app/src/androidTest/java/com/hmx/pdf/QuickPreviewInstrumentationTest.kt` (on-device/cloud):
+
+- `file://` PDF loads, shows page 0, and still survives `ActivityScenario.recreate()`;
+- a `content://` URI supplied by the app's FileProvider loads;
+- the debug-only `NonSeekablePdfProvider` pipe exercises the bounded private-copy fallback;
+- a password-protected PDF reports `PreviewFailureKind.PASSWORD`;
+- `onViewportChanged` renders page 1, then `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)` drops it while
+  keeping visible page 0;
+- Back finishes the preview, and the Open button hands off to `DocumentActivity`.
+- The instrumentation APK is compiled by the regular `build` job; the cloud
+  `Cloud device tests` job still skips cleanly (and reports "not a test pass") when the optional
+  GCP secrets are not configured, so a skipped cloud run is never presented as a pass.
 
 `PreviewContractTest` now asserts the new intentional zoom-out contract instead of the old
 clamp-at-fit behaviour: 0.35× minimum, centred offsets at/below fit, ignored pan while zoomed out,

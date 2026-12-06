@@ -11,13 +11,13 @@ implementation. This document compares the two implementations file by file.
 
 | File | Lines | Role |
 |---|---:|---|
-| `QuickPreviewActivity.kt` | 358 | Translucent activity, intent parsing, menu actions, window polish |
-| `QuickPreviewViewModel.kt` | 612 | Load, classify, render, lazy paging, memory, recents |
+| `QuickPreviewActivity.kt` | 368 | Translucent activity, intent parsing, menu actions, window polish, `onTrimMemory` |
+| `QuickPreviewViewModel.kt` | 765 | Load, classify, render, lazy paging, bounded cache, memory, recents |
 | `QuickPreviewScreen.kt` | 919 | Card UI, header, gestures, pages, states |
 | `PreviewContract.kt` | 248 | Request/state/kind/limits/error taxonomy |
 | `PreviewPageTransform.kt` | 218 | 2D pan/zoom transform |
 | `PreviewGlass.kt` | 333 | Liquid-glass card visuals |
-| `PreviewPaging.kt` | 63 | Visible-page window + target width |
+| `PreviewPaging.kt` | 136 | Visible-page window, explicit cache ceiling, target width |
 | `PreviewCleanup.kt` | 106 | Temp/owned-file cleanup |
 | `PreviewDownloads.kt` | 122 | Save to Downloads/MediaStore |
 | `PreviewFileNames.kt` | 103 | Name sanitization, MIME/extension |
@@ -97,7 +97,8 @@ count); Artefact does not. HMXPDF's parser is a separate, unit-testable class
    - **OFFICE:** rejects >24 MB; streams a bounded copy if size is unknown; converts via
      `UniversalDocumentConverter` (optional LibreOffice, then built-in), opens the PDF, renders page 0.
    - **UNSUPPORTED:** honest problem card.
-5. Publishes `PreviewState.Ready` on the main thread with a generation check.
+5. Publishes `PreviewState.Ready` on the main thread with a generation check for every kind, so a
+   slow PDF, image or text load cannot overwrite a newer preview.
 6. Records the document into Recent Files (`QuickPreviewRecents.record`).
 
 ### Artefact
@@ -125,14 +126,23 @@ Markdown and mind maps natively and reuses the engine's renderer rather than con
 - Keeps the PDF renderer and document open for the lifetime of the preview.
 - `onViewportChanged(firstVisible, lastVisible, targetWidthPx)` computes a keep window
   (`PreviewPaging.keepPages`), evicts stale pages, renders visible pages first, then one neighbour.
+- An explicit, viewer-independent cache ceiling (`PreviewPaging.MAX_CACHED_PAGES = 6`,
+  `MAX_CACHE_BYTES = 48 MiB` for ARGB_8888) is enforced by `PreviewPaging.cacheEvictions`. Visible
+  pages are never evicted; the nearest neighbours are kept until the limit is reached and the
+  farthest are dropped first.
 - `renderPage` coalesces duplicate/in-flight requests, caps target width, tracks rendered widths,
   serializes renderer access with a `Mutex`, and re-renders if a larger width was requested while
-  rendering.
-- Generation checks prevent a stale document from publishing pages.
-- `onCleared` cancels jobs, closes the renderer, deletes owned temp/converted files, and recycles
-  bitmaps.
-- `onTrimMemory` is not overridden in the preview (the full viewer handles it); the preview relies
-  on page eviction and `onCleared`.
+  rendering. A result is published only while its load generation, document and retained-page
+  membership are still current; an evicted page cannot come back.
+- Generation checks also guard image and text loads, so a slow decode cannot overwrite a newer
+  preview or write the wrong Recents entry.
+- `QuickPreviewActivity.onTrimMemory` delegates to the ViewModel, which keeps the visible window and
+  drops every other page and its in-flight job. Visible pages stay because their layout does not
+  change and the composition would not request them again.
+- `onCleared` cancels jobs, closes the renderer on a background cleanup scope under the render lock,
+  deletes owned temp/converted files, and recycles the final bitmaps.
+- Viewport and memory-pressure eviction remove references without force-recycling a bitmap that a
+  frame may still be drawing; `onCleared` does the final explicit recycle.
 
 ### Artefact renderer
 
@@ -141,9 +151,10 @@ Markdown and mind maps natively and reuses the engine's renderer rather than con
 - The engine document is closed on finish via a `SupervisorJob` cleanup scope.
 - The preview does not implement its own page-eviction window; it inherits the viewer's.
 
-**Difference:** HMXPDF's preview has an explicit, testable paging policy designed for very large
-documents; Artefact's preview inherits a mature viewer cache but has no preview-specific bounds.
-HMXPDF also caps first-page bitmap height to avoid multi-hundred-megapixel allocations.
+**Difference:** HMXPDF's preview has an explicit, testable paging and cache policy designed for very
+large documents, plus preview-specific memory-pressure handling; Artefact's preview inherits a
+mature viewer cache but has no preview-specific bounds or tests. HMXPDF also caps first-page bitmap
+height to avoid multi-hundred-megapixel allocations.
 
 ---
 
@@ -209,12 +220,18 @@ set of user-facing messages.
 HMXPDF has dedicated JVM tests:
 - `PreviewContractTest` — request/classification/limits.
 - `PreviewPagingTest` — visible-page window and target widths.
+- `PreviewMemoryPolicyTest` — explicit cache page/byte ceiling and memory-pressure keep set.
 - `PreviewRecentsTest` — recents bridge.
+
+It also has `QuickPreviewInstrumentationTest` (cloud-device/debug) for real `file://` and
+`content://` loads, a non-seekable provider fallback, a password-protected PDF, activity recreation,
+memory-pressure eviction, Back, and the Open hand-off. It skips cleanly when the optional
+cloud-device configuration is absent.
 
 Artefact has no preview-specific unit tests in `android/app/src/test`; preview behaviour is
 covered indirectly by engine and UI tests.
 
-**Difference:** HMXPDF's preview is better covered at the JVM level.
+**Difference:** HMXPDF's preview is better covered at both the JVM and device levels.
 
 ---
 
@@ -227,14 +244,14 @@ Strengths:
 - Bounded Office/image/text handling and provider fallback copies.
 - Typed failure taxonomy and honest unsupported state.
 - Recent Files integration with durable-grant + mirror fallback.
-- JVM tests for contract, paging and recents.
+- JVM tests for contract, paging, memory policy and recents, plus preview instrumentation tests.
+- Explicit preview cache ceiling and preview-specific `onTrimMemory`.
 - Handles SEND_MULTIPLE.
 
 Weaknesses:
 - More code and more moving parts to maintain.
 - Office preview depends on conversion (and optionally a downloaded engine).
 - No native Markdown/mind-map rendering.
-- `onTrimMemory` handling lives in the full viewer, not the preview.
 
 ### Artefact Quick Preview
 

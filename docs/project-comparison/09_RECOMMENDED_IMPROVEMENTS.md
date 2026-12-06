@@ -2,7 +2,10 @@
 
 These recommendations are for **HMXPDF**. They are derived from the comparison and must be
 implemented independently; no Artefact code should be copied or merged. Each item lists evidence,
-effort, risk and acceptance criteria. Nothing here has been implemented.
+effort, risk and acceptance criteria.
+
+**Status:** R1–R5 are implemented on topic branches and validated by cloud CI (Phase 1 for R2–R4,
+Phase 2 for R1 and R5). R6–R15 remain recommendations and have not been started.
 
 Priority key: **P0** = do first, high value/low risk; **P1** = next; **P2** = valuable, larger;
 **P3** = strategic, only if product goals justify it.
@@ -12,6 +15,11 @@ Priority key: **P0** = do first, high value/low risk; **P1** = next; **P2** = va
 ## P0 — Immediate, low-risk hardening
 
 ### R1. Add memory-pressure handling and a page-cache cap to Quick Preview
+
+**Status:** Implemented in Phase 2. `PreviewPaging` now exposes `MAX_CACHED_PAGES`/`MAX_CACHE_BYTES`
+and `cacheEvictions`/`memoryPressureKeepPages`; `QuickPreviewViewModel.onTrimMemory` keeps the
+visible window and drops the rest; `QuickPreviewActivity.onTrimMemory` forwards the signal. See
+`PHASE_2_IMPLEMENTATION_REPORT.md`.
 
 **Why:** HMXPDF's preview evicts pages by viewport but does not override `onTrimMemory`; the full
 viewer handles memory pressure. A large preview left open during a memory spike can still hold
@@ -25,10 +33,13 @@ bitmaps.
 **Acceptance criteria**
 - Preview reacts to `onTrimMemory` by dropping non-visible page bitmaps and cancelling in-flight
   page jobs.
-- A configurable maximum cached page count is enforced independently of the viewer.
-- JVM test for the eviction policy; manual test with a large PDF under memory pressure.
+- An explicit maximum cached page count (parameterised in the policy) is enforced independently of
+  the viewer, together with a byte ceiling.
+- JVM tests for the page/byte eviction policy and a cloud-device test for trim behaviour.
 
 ### R2. Narrow the FileProvider paths and audit backup rules
+
+**Status:** Implemented in Phase 1. See `PHASE_1_IMPLEMENTATION_REPORT.md`.
 
 **Why:** `external-files-path "."` exposes the whole app-specific external files tree through the
 provider. `allowBackup=true` may include document metadata/settings unless rules exclude them.
@@ -47,6 +58,8 @@ manifest sets `allowBackup="true"` with backup/data-extraction rules.
 
 ### R3. Verify the release certificate fingerprint and Gradle wrapper checksum
 
+**Status:** Implemented in Phase 1. See `PHASE_1_IMPLEMENTATION_REPORT.md`.
+
 **Why:** HMXPDF guards against *missing* signing but not against signing with the wrong key.
 Artefact pins the release certificate SHA-256 and verifies the Gradle distribution checksum.
 
@@ -62,6 +75,8 @@ Artefact pins the release certificate SHA-256 and verifies the Gradle distributi
 - Documented in `CONTRIBUTING.md` and `docs/BRANCHING.md`.
 
 ### R4. Scope WebView Safe Browsing disabling
+
+**Status:** Implemented in Phase 1. See `PHASE_1_IMPLEMENTATION_REPORT.md`.
 
 **Why:** Safe Browsing is disabled globally, but only the URL→PDF flow needs unrestricted network
 loading. Local document WebViews already block external loads.
@@ -81,6 +96,10 @@ and `DocxWebRenderer` document local-content blocking.
 ## P1 — Next, meaningful quality gains
 
 ### R5. Add instrumentation tests for preview/viewer file handling
+
+**Status:** Implemented in Phase 2. `QuickPreviewInstrumentationTest` covers `file://`,
+`content://`, a debug-only non-seekable provider, a password PDF, activity recreation,
+memory-pressure eviction, Back and the Open hand-off. See `PHASE_2_IMPLEMENTATION_REPORT.md`.
 
 **Why:** Provider quirks, rotation, process death and share/save paths are the highest-risk areas
 and are currently covered only by JVM logic tests plus one smoke test.

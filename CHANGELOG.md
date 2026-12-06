@@ -5,6 +5,33 @@ All notable changes to HMXPDF are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Entries reference the commits that introduced each change.
 
+## [Unreleased]
+
+### Added
+
+- Quick Preview device instrumentation suite: `file://` and FileProvider `content://` loads, a
+  non-seekable provider fallback, a password-protected PDF, activity recreation, memory-pressure
+  eviction, Back-to-caller and the Open hand-off.
+- Debug-only `NonSeekablePdfProvider` fixture; it is not part of any release artifact.
+- JVM `PreviewMemoryPolicyTest` for the explicit page/byte cache ceiling and the memory-pressure
+  keep set.
+
+### Changed
+
+- Quick Preview enforces explicit cache limits (`MAX_CACHED_PAGES`, `MAX_CACHE_BYTES`) independently
+  of the viewer while always keeping visible pages.
+- `QuickPreviewActivity.onTrimMemory` now forwards process memory pressure to the preview cache,
+  which keeps the visible window and releases every other page and in-flight render.
+- PDF/Office session teardown runs on a background cleanup scope under the render lock, so a slow
+  native close no longer blocks the main thread during a document switch, retry or window close.
+
+### Fixed
+
+- Slow image and text loads now honour the load generation and cannot overwrite a newer preview.
+- A page render that finishes after a trim or viewport change can no longer republish an evicted
+  page.
+- Preview cache eviction no longer risks recycling a bitmap that Compose may still be drawing.
+
 ## [2.1.1](https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1) — 2026-11-18
 
 Application version: `2.1.1` (`versionCode` 6). Default branch:

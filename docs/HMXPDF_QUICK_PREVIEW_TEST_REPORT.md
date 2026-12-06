@@ -11,12 +11,37 @@ The JVM preview contract suite now covers intent parsing, MIME/document-kind res
 - adaptive luminance fallback/hysteresis and alpha-aware bitmap sampling;
 - single menu anchor bounds and Quick Preview default setting.
 
+## Phase 2 additions
+
+- `app/src/test/java/com/hmx/pdf/preview/PreviewMemoryPolicyTest.kt` (JVM): proves the explicit
+  page-count and byte ceilings keep the visible window, prefer nearest neighbours, evict
+  farthest-first, tolerate empty/out-of-range caches, and never evict visible pages even when they
+  exceed the byte budget. It also proves the memory-pressure keep set is the visible window (or
+  page 0 before a viewport).
+- `app/src/androidTest/java/com/hmx/pdf/QuickPreviewInstrumentationTest.kt` (debug/cloud):
+  - `file://` PDF loads page 0 and survives `ActivityScenario.recreate()`;
+  - a `content://` URI supplied by the app FileProvider loads;
+  - a non-seekable provider pipe exercises the bounded private-copy fallback;
+  - a password-protected PDF reports `PreviewFailureKind.PASSWORD`;
+  - after rendering a neighbour, `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)` drops it while keeping
+    the visible page;
+  - Back finishes the preview and Open hands off to `DocumentActivity`.
+- `app/src/debug/java/com/hmx/pdf/NonSeekablePdfProvider.kt` plus a debug manifest entry: a
+  test-only provider that deliberately returns a pipe. It is not in any release artifact.
+- The regular `build` job compiles `assemblePlayDebugAndroidTest`, so instrumentation code cannot
+  rot even when cloud execution is skipped.
+
 ## Runtime behaviors requiring device coverage
 
-- PDF first page, image, text/CSV/Markdown, DOCX/XLSX/PPTX and optional Office-engine handling through existing loaders.
-- `ACTION_VIEW`, `ACTION_SEND`, and `ACTION_SEND_MULTIPLE` URI grant continuity; Open, Close, Share, Save, Open with.
-- Fixed chrome under pinch/pan, two-finger gesture feel, drag-to-close/open coexistence, aspect ratio, pan boundaries, configuration change.
-- Cross-window blur enabled/disabled and manufacturer-specific translucent Activity behavior.
-- Low-memory / large-file cleanup and provider behavior.
+- Image, text/CSV/Markdown, DOCX/XLSX/PPTX and optional Office-engine handling through existing
+  loaders; `ACTION_SEND`/`ACTION_SEND_MULTIPLE` grant continuity; Share, Save and Open with.
+- Fixed chrome under pinch/pan, two-finger gesture feel, drag-to-close/open coexistence, aspect
+  ratio, pan boundaries and cross-window blur on real manufacturers.
+- Large-file cleanup beyond the synthetic fixtures, and optional Office-engine availability.
 
-No device or emulator is available here, so those remain explicitly **not runtime-tested**. No local build was run. GitHub Actions unit-test, lint, debug APK and release-guard outcomes will be appended after the remote workflow completes. No claim of end-to-end or visual device verification is made.
+The Phase 2 instrumentation suite covers `file://`/`content://`, non-seekable providers, password
+failure, activity recreation, memory pressure, Back and Open. It requires a device/emulator; the
+cloud workflow runs it only when the optional GCP secrets exist and otherwise skips cleanly. No
+local APK or device build was run here. JVM, lint, debug, instrumentation-compile and release-guard
+outcomes are recorded in `docs/project-comparison/PHASE_2_IMPLEMENTATION_REPORT.md`. A skipped cloud
+run is never counted as a pass, and no claim of visual verification is made.
