@@ -1,6 +1,7 @@
 # Phase 2 implementation report — Quick Preview stability and tests
 
-Status: implemented on a topic branch, pushed, and validated by cloud CI. Not merged.
+Status: implemented, validated by cloud CI, and merged into the default branch by
+fast-forward at `2411583`. Not released.
 Date: 2026-12-06
 
 ## Scope
@@ -12,8 +13,8 @@ Phase 2 covers exactly the two approved items:
 | R1 | Preview-specific memory-pressure handling and an explicit page-cache limit | Implemented |
 | R5 | Instrumentation tests for Quick Preview file/lifecycle paths | Implemented |
 
-Phase 3 was not started. The default branch, the release tag and the app version
-were not modified.
+Phase 3 was not part of this work. The release tag and the app version were not
+modified.
 
 ## Baseline
 
@@ -133,7 +134,8 @@ instrumentation source set is compiled even when cloud execution is unavailable.
 
 CI validated the code tip `7e7b744`. An earlier tip, `2c1780b`, was also green;
 the final runs below include the cancelled-render recycle and job-bookkeeping
-guard.
+guard. The merged tip `2411583` then passed run `47613896392` after the final
+documentation-only commit.
 
 ### Android build run
 
@@ -216,8 +218,23 @@ Documentation:
 | `3e3eb97` | test(preview): keep instrumentation classes and wait robustly |
 | `7e7b744` | docs: record Phase 2 validation and update Phase 1 status |
 
-The validated branch tip is `7e7b744`. A later documentation-only commit may
-follow; it does not change application, test or workflow code.
+The validated code tip is `7e7b744`. The final documentation-only tip
+`2411583` was also validated by run `47613896392` and is the commit merged into
+the default branch.
+
+## Merge
+
+The remote default branch was `release/hmxpdf-2.1.1-build` at `ee48f84` when
+Phase 2 started. It did not advance during Phase 2, so the integration was a
+fast-forward with no conflicts and no unrelated commits rewritten:
+
+- before: `ee48f84d6d95e62320df9cc5971e5ecfc80739ab`
+- merged: `2411583435d1a22009335545dcd1835a12a5fd4b`
+- default branch after merge: `release/hmxpdf-2.1.1-build` at `2411583`
+- Phase 2 validation: run `47613896392` (`build`, `release-guard`)
+- Phase 2 tip is an ancestor of the remote default branch.
+
+No force-push, reset or release tag was used.
 
 ## Known limitations
 
@@ -229,5 +246,5 @@ follow; it does not change application, test or workflow code.
    Phase 2 scope.
 3. Office preview still depends on conversion and the optional downloaded engine;
    that behaviour is unchanged.
-4. Phase 2 stops here. Merge, release tagging and Phase 3 are awaiting explicit
-   approval.
+4. Phase 2 is merged. Release tagging and Phase 3 remain separate,
+   explicitly approved steps.
