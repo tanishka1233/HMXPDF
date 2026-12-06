@@ -490,17 +490,19 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
         val generation = loadGeneration
         val documentUri = liveDocument.uri
         pageJobs[pageIndex] = viewModelScope.launch {
+            val self = currentCoroutineContext()[Job]
             var usedWidth = target
+            var rendered: Bitmap? = null
             try {
-                val bitmap = withContext(Dispatchers.IO) {
+                withContext(Dispatchers.IO) {
                     renderLock.withLock {
-                        if (generation != loadGeneration) return@withLock null
-                        runCatching {
+                        if (generation != loadGeneration) return@withLock
+                        rendered = runCatching {
                             liveViewer.renderPage(liveDocument, pageIndex, usedWidth)
                         }.getOrNull()
                     }
                 }
-                if (bitmap == null) return@launch
+                val bitmap = rendered ?: return@launch
                 if (closed || generation != loadGeneration || document?.uri != documentUri) {
                     bitmap.recycle()
                     return@launch
@@ -521,8 +523,13 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
                 updated[pageIndex] = bitmap
                 renderedWidths[pageIndex] = usedWidth
                 _state.value = current.copy(pageBitmaps = updated)
+            } catch (cancelled: CancellationException) {
+                // The native call cannot be interrupted, but its result must not be left for the
+                // collector when the job was cancelled by a trim or a viewport change.
+                rendered?.let { if (!it.isRecycled) it.recycle() }
+                throw cancelled
             } finally {
-                if (!closed) {
+                if (!closed && pageJobs[pageIndex] === self) {
                     pageJobs.remove(pageIndex)
                     val pending = pendingWidths.remove(pageIndex)
                     if (pending != null && generation == loadGeneration &&
