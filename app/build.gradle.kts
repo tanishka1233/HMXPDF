@@ -340,6 +340,8 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit-ktx:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     implementation(libs.androidx.core.ktx)
     // Per-app language (LocaleHelper). Declared directly: the play / foss builds used to get it
     // only transitively through Google's libraries, which the F-Droid build doesn't have.

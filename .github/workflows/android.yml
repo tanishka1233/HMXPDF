@@ -62,6 +62,12 @@ jobs:
           --stacktrace
           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
           -Pkotlin.daemon.jvmargs=-Xmx4g
+      - name: Build instrumentation test APK
+        run: >
+          ./gradlew assemblePlayDebugAndroidTest
+          --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          -Pkotlin.daemon.jvmargs=-Xmx4g
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

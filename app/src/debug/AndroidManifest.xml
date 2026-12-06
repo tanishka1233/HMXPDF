@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Debug-only fixture for Quick Preview instrumentation tests. Never part of a release. -->
+        <provider
+            android:name="com.hmx.pdf.NonSeekablePdfProvider"
+            android:authorities="com.hmx.pdf.test.nonseekable"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            tools:ignore="ExportedContentProvider" />
+    </application>
+
+</manifest>
