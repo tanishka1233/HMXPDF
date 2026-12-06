@@ -205,9 +205,11 @@ class QuickPreviewInstrumentationTest {
             awaitReady(scenario)
             val openLabel = context.getString(R.string.quick_preview_open)
             composeRule.waitUntil(timeoutMillis = 10_000) {
-                composeRule.onAllNodesWithContentDescription(openLabel)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
+                runCatching {
+                    composeRule.onAllNodesWithContentDescription(openLabel)
+                        .fetchSemanticsNodes()
+                        .isNotEmpty()
+                }.getOrDefault(false)
             }
             composeRule.onNodeWithContentDescription(openLabel).performClick()
 
