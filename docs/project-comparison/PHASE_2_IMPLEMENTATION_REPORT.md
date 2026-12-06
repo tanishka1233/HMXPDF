@@ -131,33 +131,36 @@ instrumentation source set is compiled even when cloud execution is unavailable.
 
 ## Validation
 
-CI validated the implementation tip (commit `2c1780b`). The final report commit
-is validated by a follow-up run recorded at the end of this section.
+CI validated the code tip `7e7b744`. An earlier tip, `2c1780b`, was also green;
+the final runs below include the cancelled-render recycle and job-bookkeeping
+guard.
 
 ### Android build run
 
-Run `47612352042` (commit `2c1780b`), dispatched with
+Run `47613202710` (commit `7e7b744`), dispatched with
 `build_signed_release=false`:
 
-- `build` — passed (`9m12s`): Gradle wrapper checksum check,
+- `build` — passed (`7m30s`): Gradle wrapper checksum check,
   `testPlayDebugUnitTest :pdf-core:test :ocr-core:test` (including
   `PreviewMemoryPolicyTest`), `lintPlayDebug`, `assemblePlayDebug`,
   `assemblePlayDebugAndroidTest`, and the debug APK upload.
-- `release-guard` — passed (`39s`): release and aggregate tasks still reject
+- `release-guard` — passed (`29s`): release and aggregate tasks still reject
   missing signing.
 - `release` — skipped by design because the dispatch did not request a signed
   release artifact.
 
-No signed release artifact was produced and no release was published. The only
-annotations were the pre-existing Node.js 20 / action-version deprecation
-warnings; they did not fail any job.
+The earlier implementation run `47612352042` (commit `2c1780b`) passed the same
+required jobs (`build` `9m12s`, `release-guard` `39s`). No signed release
+artifact was produced and no release was published. The only annotations were
+the pre-existing Node.js 20 / action-version deprecation warnings; they did not
+fail any job.
 
 ### Cloud device workflow
 
-Run `47612400931` (commit `2c1780b`), dispatched with
+Run `47613206144` (commit `7e7b744`), dispatched with
 `confirm_paid_run=false`:
 
-- `Build debug and instrumentation APKs` — passed (`5m10s`). It ran
+- `Build debug and instrumentation APKs` — passed (`5m41s`). It ran
   `assemblePlayDebug assemblePlayDebugAndroidTest`, found both APKs, verified the
   app package `com.hmx.pdf`, the test package `com.hmx.pdf.test` and
   `versionName='2.1.1'`, and uploaded the artifacts.
@@ -209,6 +212,12 @@ Documentation:
 | `428d48e` | fix(preview): bound page cache and handle memory pressure |
 | `f194528` | test(preview): add device coverage and instrumentation build |
 | `2c1780b` | docs: update Quick Preview memory and test evidence |
+| `526e71f` | fix(preview): recycle cancelled renders and guard job bookkeeping |
+| `3e3eb97` | test(preview): keep instrumentation classes and wait robustly |
+| `7e7b744` | docs: record Phase 2 validation and update Phase 1 status |
+
+The validated branch tip is `7e7b744`. A later documentation-only commit may
+follow; it does not change application, test or workflow code.
 
 ## Known limitations
 
