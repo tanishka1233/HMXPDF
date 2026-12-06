@@ -305,6 +305,8 @@ No format, button, menu, colour or typography was added or removed.
   `onCleared`. A render result is published only when its load generation, document URI and
   retained-page membership are still current; stale results are recycled instead of re-adding an
   evicted page.
+- A page render cancelled by a trim or viewport change recycles a bitmap it had already produced,
+  and job bookkeeping is identity-checked so an older job cannot remove a newer job's entry.
 - Image and text loads now check the load generation before publishing, so a slow decode cannot
   overwrite a newer preview or record the wrong Recents entry.
 - Recycled bitmaps are never published; bitmaps that are still being drawn are not force-recycled

@@ -29,7 +29,8 @@ Entries reference the commits that introduced each change.
 
 - Slow image and text loads now honour the load generation and cannot overwrite a newer preview.
 - A page render that finishes after a trim or viewport change can no longer republish an evicted
-  page.
+  page; a cancelled render recycles any bitmap it had already produced, and an older job cannot
+  remove a newer job's bookkeeping.
 - Preview cache eviction no longer risks recycling a bitmap that Compose may still be drawing.
 
 ## [2.1.1](https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1) — 2026-11-18

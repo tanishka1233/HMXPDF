@@ -1,7 +1,7 @@
 # Phase 1 implementation report — security and release hardening
 
-Status: implemented, pushed to a topic branch and validated by cloud CI. Not merged
-and not released.
+Status: implemented, validated by cloud CI, and merged into the default branch at
+`ee48f84`. Not released.
 Date: 2026-12-06
 
 ## Scope
@@ -14,8 +14,7 @@ Phase 1 covers exactly the three approved items:
 | R3 | Pin the Gradle wrapper checksum and verify the release certificate | Implemented |
 | R4 | Scope WebView Safe Browsing instead of disabling it globally | Implemented |
 
-No Phase 2 work was started. The default branch and the release tag were not
-modified.
+No Phase 2 work was included in this phase. The release tag was not modified.
 
 ## Baseline
 
@@ -257,7 +256,15 @@ stored-format change was made, so rollback has no user-data impact. Restoring th
 old `file_paths.xml` or backup rules is not recommended, because it re-opens the
 exposure or backup gaps this phase closed.
 
+## Merge
+
+The topic branch was merged with the latest default branch at `ee48f84` with no
+conflicts; the `hmxwebsite/data/` update from the default branch was preserved.
+The default branch `release/hmxpdf-2.1.1-build` was fast-forwarded from
+`423f9253` to `ee48f84`. Phase 2 was branched from `ee48f84`, not from the Phase 1
+topic branch.
+
 ## Stop point
 
-Phase 1 is complete and CI is green. Phase 2 has not been started. The default
-branch and release tag were not modified; only the feature branch was pushed.
+Phase 1 is complete, merged and CI is green. The release tag was not modified and
+no release was published. Phase 2 is a separate branch and report.
