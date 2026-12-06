@@ -38,8 +38,7 @@ object UniversalDocumentConverter {
 
     fun isPdf(context: Context, uri: Uri): Boolean {
         val type = context.contentResolver.getType(uri)
-        if (type != null && type.contains("pdf", ignoreCase = true)) return true
-        return getFileName(context, uri).endsWith(".pdf", ignoreCase = true)
+        return classifyFormat(getFileName(context, uri), type) == DocumentFormat.PDF
     }
 
     /** A source the converter recognizes but cannot convert never becomes a garbage "text PDF". */
@@ -48,17 +47,34 @@ object UniversalDocumentConverter {
     /** Exhaustive list kept include-only: unknown binaries are rejected, never guessed. */
     internal enum class SourceKind { IMAGE, DOCX, XLSX, PPTX, ODT, DOC, XLS, PPT, TEXT }
 
-    internal fun classifySource(name: String, mimeType: String): SourceKind? = when {
-        mimeType.startsWith("image/") || name.endsWithAny(".png", ".jpg", ".jpeg", ".webp", ".bmp", ".heic") -> SourceKind.IMAGE
-        name.endsWith(".docx") -> SourceKind.DOCX
-        name.endsWith(".xlsx") -> SourceKind.XLSX
-        name.endsWith(".pptx") -> SourceKind.PPTX
-        name.endsWith(".odt") -> SourceKind.ODT
-        name.endsWith(".doc") -> SourceKind.DOC
-        name.endsWith(".xls") -> SourceKind.XLS
-        name.endsWith(".ppt") -> SourceKind.PPT
-        mimeType.startsWith("text/") || name.endsWithAny(".txt", ".csv", ".log", ".rtf", ".md") -> SourceKind.TEXT
-        else -> null
+    internal fun classifySource(name: String, mimeType: String): SourceKind? =
+        sourceKindFor(classifyFormat(name, mimeType))
+
+    /** The shared resolver is the only classifier; this only narrows its answer to the converter. */
+    private fun classifyFormat(name: String, mimeType: String?): DocumentFormat? =
+        DocumentResolver.resolve(
+            DocumentOpenRequest(uri = "", mimeType = mimeType, nameHint = name)
+        ).format
+
+    private fun sourceKindFor(format: DocumentFormat?): SourceKind? = when (format) {
+        DocumentFormat.IMAGE -> SourceKind.IMAGE
+        DocumentFormat.DOCX -> SourceKind.DOCX
+        DocumentFormat.XLSX -> SourceKind.XLSX
+        DocumentFormat.PPTX -> SourceKind.PPTX
+        DocumentFormat.ODT -> SourceKind.ODT
+        DocumentFormat.DOC -> SourceKind.DOC
+        DocumentFormat.XLS -> SourceKind.XLS
+        DocumentFormat.PPT -> SourceKind.PPT
+        // RTF keeps its existing text-render path; the resolver still classifies it as Office for
+        // preview so a failed/unsupported rendering is never advertised as plain text.
+        DocumentFormat.RTF, DocumentFormat.TEXT -> SourceKind.TEXT
+        // PDF is handled before conversion; the remaining Office packages need the optional
+        // Office engine and are rejected by the built-in converter rather than guessed.
+        null,
+        DocumentFormat.PDF,
+        DocumentFormat.WORD_OTHER,
+        DocumentFormat.EXCEL_OTHER,
+        DocumentFormat.PRESENTATION_OTHER -> null
     }
 
     fun convertToPdf(context: Context, sourceUri: Uri): Uri {
@@ -744,6 +760,4 @@ object UniversalDocumentConverter {
             val col = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
             if (col != -1 && cursor.moveToFirst()) cursor.getString(col) else null
         } ?: uri.lastPathSegment ?: "document"
-
-    private fun String.endsWithAny(vararg suffixes: String) = suffixes.any { this.endsWith(it, ignoreCase = true) }
 }

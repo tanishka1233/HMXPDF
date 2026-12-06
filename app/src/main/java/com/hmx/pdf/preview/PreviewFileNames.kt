@@ -1,5 +1,6 @@
 package com.hmx.pdf.preview
 
+import com.hmx.pdf.utils.DocumentResolver
 import java.util.Locale
 
 /**
@@ -15,31 +16,6 @@ object PreviewFileNames {
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
         "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
-    )
-
-    private val mimeByExtension = mapOf(
-        "pdf" to "application/pdf",
-        "doc" to "application/msword",
-        "docx" to "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "xls" to "application/vnd.ms-excel",
-        "xlsx" to "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "ppt" to "application/vnd.ms-powerpoint",
-        "pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "odt" to "application/vnd.oasis.opendocument.text",
-        "ods" to "application/vnd.oasis.opendocument.spreadsheet",
-        "odp" to "application/vnd.oasis.opendocument.presentation",
-        "rtf" to "application/rtf",
-        "txt" to "text/plain",
-        "csv" to "text/csv",
-        "md" to "text/markdown",
-        "log" to "text/plain",
-        "png" to "image/png",
-        "jpg" to "image/jpeg",
-        "jpeg" to "image/jpeg",
-        "webp" to "image/webp",
-        "bmp" to "image/bmp",
-        "gif" to "image/gif",
-        "heic" to "image/heic"
     )
 
     fun sanitize(raw: String?, fallback: String = "document"): String {
@@ -68,8 +44,9 @@ object PreviewFileNames {
 
     fun extensionOf(name: String?): String? = PreviewUri.extensionOf(name)
 
+    /** Extension-to-MIME mapping lives only in the shared resolver. */
     fun mimeForExtension(extension: String?): String? =
-        extension?.lowercase(Locale.US)?.let(mimeByExtension::get)
+        DocumentResolver.mimeForExtension(extension)
 
     fun mimeForName(name: String?, fallback: String?): String? =
         mimeForExtension(extensionOf(name)) ?: fallback

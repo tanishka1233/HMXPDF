@@ -37,9 +37,9 @@ import com.hmx.pdf.ui.screen.SpreadsheetViewerScreen
 import com.hmx.pdf.ui.screen.ImageEditorScreen
 import com.hmx.pdf.ui.viewmodel.SpreadsheetViewModel
 import com.hmx.pdf.ui.viewmodel.ImageEditorViewModel
-import com.hmx.pdf.utils.DocKind
-import com.hmx.pdf.utils.docKindOf
-import com.hmx.pdf.utils.isDocxDocument
+import com.hmx.pdf.utils.DocumentOpenRequest
+import com.hmx.pdf.utils.DocumentResolver
+import com.hmx.pdf.utils.DocumentRoute
 import com.hmx.pdf.ui.screen.PageOrganizerScreen
 import com.hmx.pdf.ui.screen.PdfToImagesScreen
 import com.hmx.pdf.ui.screen.WatermarkPdfScreen
@@ -165,14 +165,23 @@ private fun NavHostController.navigateToDocument(
             RecentFilesManager.getRecents(context).firstOrNull { it.uriString == uri.toString() }?.mimeType
         }.getOrNull()
     }
-    when (docKindOf(name, recentMime)) {
-        DocKind.Excel -> navigate("$ROUTE_SPREADSHEET_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
-        DocKind.Image -> navigate("$ROUTE_IMAGE_EDITOR_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
-        // .docx opens in the Word editor (#73); .doc/.odt/.rtf still go through the PDF path.
-        DocKind.Word -> if (isDocxDocument(name, recentMime))
+    // A fresh picker URI has no Recents row yet; ask the provider for its type so an extensionless
+    // display name still routes correctly. The shared resolver makes the same decision preview,
+    // the converter and the document window make.
+    val mime = recentMime ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    val resolved = DocumentResolver.resolve(
+        DocumentOpenRequest(uri = uri.toString(), mimeType = mime, nameHint = name)
+    )
+    when (resolved.route) {
+        DocumentRoute.SPREADSHEET_VIEWER ->
+            navigate("$ROUTE_SPREADSHEET_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
+        DocumentRoute.IMAGE_EDITOR ->
+            navigate("$ROUTE_IMAGE_EDITOR_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
+        // Only a real .docx opens in the Word editor (#73); .doc/.odt/.rtf/.docm still go through
+        // the PDF path (the optional Office engine may convert them).
+        DocumentRoute.DOCX_EDITOR ->
             navigate("$ROUTE_DOCX_BASE?$ARG_PDF_URI=${Uri.encode(uri.toString())}") { launchSingleTop = true }
-        else navigateToPdfViewer(uri)
-        else -> navigateToPdfViewer(uri)
+        DocumentRoute.PDF_VIEWER, null -> navigateToPdfViewer(uri)
     }
 }
 

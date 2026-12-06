@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.hmx.pdf.imageeditor.engine.ImageIo
+import com.hmx.pdf.utils.DocumentResolver
 import com.hmx.pdf.utils.UniversalDocumentConverter
 import com.kyant.pdfcore.model.PdfDocument
 import com.kyant.pdfcore.viewer.PdfViewerImpl
@@ -127,11 +128,18 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
             currentCoroutineContext().ensureActive()
 
             val mime = request.mimeType ?: runCatching { app.contentResolver.getType(uri) }.getOrNull()
-            when (PreviewKindResolver.kindOf(displayName, mime)) {
-                PreviewKind.PDF -> loadPdf(app, uri, displayName, displaySize, mime, generation)
-                PreviewKind.IMAGE -> loadImage(app, uri, displayName, displaySize, mime, generation)
-                PreviewKind.TEXT -> loadText(app, uri, displayName, displaySize, mime, generation)
-                PreviewKind.OFFICE -> loadOffice(app, uri, displayName, displaySize, mime, generation)
+            // Resolve once here, with the provider's real display name, and carry the resolver's
+            // MIME forward. Preview, the full viewer, Recents and share copies then describe the
+            // same document even when the sender's type conflicted with the name.
+            val resolved = DocumentResolver.resolve(
+                request.copy(nameHint = displayName, mimeType = mime)
+            )
+            val effectiveMime = resolved.mimeType ?: mime
+            when (PreviewKindResolver.kindOf(resolved)) {
+                PreviewKind.PDF -> loadPdf(app, uri, displayName, displaySize, effectiveMime, generation)
+                PreviewKind.IMAGE -> loadImage(app, uri, displayName, displaySize, effectiveMime, generation)
+                PreviewKind.TEXT -> loadText(app, uri, displayName, displaySize, effectiveMime, generation)
+                PreviewKind.OFFICE -> loadOffice(app, uri, displayName, displaySize, effectiveMime, generation)
                 PreviewKind.UNSUPPORTED -> withContext(Dispatchers.Main) {
                     if (!closed && generation == loadGeneration) {
                         publishProblem(
