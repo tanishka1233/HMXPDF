@@ -73,12 +73,24 @@ On Windows use `gradlew.bat`. Product flavors:
 Debug builds share the application ID `com.hmx.pdf`, so they install over each
 other. For a sideload release build use `./gradlew :app:assembleFossRelease`.
 
-### Signing
+### Signing and release verification
 
 Release signing is local only. Copy `key.properties.example` to `key.properties`
-and point it at your own keystore. Never commit either file. Without credentials
-Gradle falls back to the debug key and prints a warning; do not distribute that
-build as an official release.
+and point it at your own keystore. Never commit either file.
+
+A missing key fails release artifact tasks (`assemble*Release`, `bundle*Release`,
+`assemble`, `build`, and similar) instead of silently producing a debug-signed APK.
+A configured key must also match the release certificate fingerprint pinned in
+`gradle.properties`:
+
+```bash
+./gradlew :app:verifyReleaseKey
+```
+
+The task reads the configured keystore, compares the certificate SHA-256 with
+`hmxpdf.releaseCertSha256`, and fails on a mismatch. It never prints passwords or
+private key material. The Gradle wrapper also pins `distributionSha256Sum`; do not
+remove it.
 
 ## Coding conventions
 
@@ -111,6 +123,19 @@ build as an official release.
 - Never overwrite the user's source file in place; write to a new file and let the
   user choose the destination.
 
+### Security configuration
+
+- `app/src/main/res/xml/file_paths.xml` must list only purpose-specific directories;
+  never expose the whole app-specific external files tree with
+  `<external-files-path path="."/>`.
+- Backup rules must keep document copies, signatures and document metadata out of
+  cloud and device-to-device backups.
+- Keep WebView Safe Browsing enabled for user-entered URLs and keep WebView metrics
+  opted out.
+- Never commit keystores, `key.properties`, passwords, or private key material.
+- Update [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) when these policies
+  change.
+
 ## Testing requirements
 
 Before opening a pull request, run the checks used by CI:
@@ -121,8 +146,17 @@ Before opening a pull request, run the checks used by CI:
 ./gradlew :app:assemblePlayDebug
 ```
 
+For a configured release keystore, also run:
+
+```bash
+./gradlew :app:verifyReleaseKey
+```
+
 - Add or update JVM unit tests for logic changes, especially parsers, writers, and
   PDF operations.
+- `SecurityConfigTest` guards the FileProvider paths, backup exclusions, Safe
+  Browsing setting and release/Gradle pins. Update it when one of those
+  configurations intentionally changes.
 - UI changes should include a short manual test note with device model and Android
   version, plus screenshots or a recording.
 - If a behaviour cannot be tested in CI (for example, a real device force-stop or

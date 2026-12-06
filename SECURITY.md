@@ -76,6 +76,36 @@ Out of scope:
   website maintainers instead.
 - Social engineering and spam.
 
+## Release integrity
+
+- The Gradle wrapper pins the official SHA-256 of its distribution
+  (`distributionSha256Sum`), so a tampered or truncated Gradle download is rejected
+  before the build runs.
+- `gradle.properties` pins the public SHA-256 fingerprint of the release signing
+  certificate. The `verifyReleaseKey` Gradle task compares it with the certificate in
+  the configured keystore and fails any release artifact build on a mismatch. The
+  existing guard also rejects release artifact tasks when signing is not configured.
+- CI repeats the fingerprint check after materializing the keystore and verifies every
+  release APK with `apksigner --print-certs`; debug-signed artifacts are rejected.
+- The pinned fingerprint is public. The keystore and its passwords remain in the
+  protected `release` environment and are never committed.
+
+## File sharing and backups
+
+FileProvider exposes only purpose-specific directories: `cache/scan_images/`,
+`cache/shared/`, `cache/edited_images/`, and the app-specific external `Documents/`
+and `Downloads/` subtrees used by the durable document mirror and legacy exports.
+The provider is not exported and grants URI permission per intent.
+
+Auto Backup remains enabled for ordinary preferences, but document copies, signature
+images, Office engine state and document metadata (recents, mirror map, page
+bookmarks) are excluded from both legacy and API 31+ rules. Cache and no-backup
+directories are never backed up.
+
+WebView Safe Browsing is enabled (the platform default) for the user-entered
+URL-to-PDF flow; WebView metrics remain opted out. Local DOCX/HTML rendering still
+blocks all network loads.
+
 ## Privacy
 
 HMXPDF processes selected documents on the device and does not provide a

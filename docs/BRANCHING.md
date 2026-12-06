@@ -60,6 +60,27 @@ Expected output: `release/hmxpdf-2.1.1-build`.
    production deployment.
 5. Do **not** push the same commit to `main` as part of normal work.
 
+## Security-sensitive changes
+
+Changes to FileProvider paths, backup rules, WebView settings, signing, or build
+integrity pins are release-critical. Keep them in a dedicated topic branch and
+confirm the following before merging back:
+
+```bash
+./gradlew testPlayDebugUnitTest        # includes SecurityConfigTest
+./gradlew lintPlayDebug
+./gradlew :app:assemblePlayDebug
+```
+
+- Do not remove `distributionSha256Sum` from `gradle/wrapper/gradle-wrapper.properties`
+  or `hmxpdf.releaseCertSha256` from `gradle.properties`.
+- The release job runs `:app:verifyReleaseKey` and fails if the configured keystore
+  certificate does not match the pinned fingerprint. Update the pin only after
+  confirming a new release key out of band.
+- CI verifies the pinned wrapper checksum, the keystore fingerprint, and every
+  release APK's signing certificate. A red release job is a stop condition, not
+  something to bypass.
+
 ## Backup synchronization (`main`)
 
 `main` is updated only when the maintainer explicitly asks for a backup update.

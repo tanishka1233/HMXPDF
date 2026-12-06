@@ -31,7 +31,9 @@ Network access is limited to features that need it:
 Converting local HTML, rendering DOCX content, OCR, spreadsheet editing, image
 tools, and PDF operations use local content. The WebViews used for local HTML and
 DOCX rendering block external network loads; URL-to-PDF intentionally loads the
-address you enter.
+address you enter. Safe Browsing stays enabled for that user-entered URL flow so
+the platform can warn about known malicious pages; WebView metrics remain opted
+out.
 
 ## Files and permissions
 
@@ -39,6 +41,12 @@ Files are opened and saved through Android's document picker or HMXPDF's export
 flow. Recent-file entries are stored locally and can be removed from the home
 screen. HMXPDF does not intentionally send selected documents or their extracted
 contents to a server controlled by the project.
+
+When another app is given temporary access to a file, HMXPDF uses a FileProvider
+that exposes only purpose-specific directories: scan captures, share/preview and
+image-editor exports, and the app-specific external `Documents/` and `Downloads/`
+subtrees used by durable document copies and legacy exports. The provider is not
+exported and grants access per intent.
 
 Android permissions are requested for features that need them:
 
@@ -49,6 +57,25 @@ Android permissions are requested for features that need them:
   as engine installation.
 
 Device and Android-version availability can affect individual features.
+
+## Backups
+
+HMXPDF keeps Android Auto Backup enabled so ordinary preferences (theme, language,
+Quick Preview, save location) can be restored. It explicitly excludes data that is
+user content or document metadata:
+
+- full document copies and exports under the app-specific external `Documents/` and
+  `Downloads/` directories;
+- saved signature images (`files/signatures/`);
+- the Office engine's private home directory (`files/office-home/`);
+- Recent Files metadata (`clearpdf_recents.xml`), the durable-copy path map
+  (`clearpdf_doc_mirror.xml`), and per-document page bookmarks
+  (`clearpdf_page_bookmarks.xml`).
+
+Decrypted PDFs, converted Office PDFs, share/preview copies, editor checkpoints and
+save-recovery journals live in Android's cache or no-backup directories, which the
+platform never backs up. The same exclusions apply to legacy backups (Android 11
+and below) and to API 31+ cloud and device-to-device transfers.
 
 ## Scanning and OCR
 
