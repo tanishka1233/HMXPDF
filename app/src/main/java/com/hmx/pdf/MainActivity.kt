@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.LocalIndication
@@ -12,7 +11,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.hmx.pdf.security.AppLockGate
 import com.hmx.pdf.ui.DocsApp
 import com.hmx.pdf.utils.DocumentOpenRequest
 import com.hmx.pdf.utils.DocumentResolver
@@ -21,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-open class MainActivity : ComponentActivity() {
+open class MainActivity : FragmentActivity() {
 
     /** True for [DocumentActivity]: a document opened from another app, in its own window. */
     protected open val isDocumentWindow: Boolean = false
@@ -143,12 +144,14 @@ open class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            DocsApp(
-                shortcutRoute = effectiveRoute,
-                incomingPdfUri = incomingPdfUri,
-                incomingDocumentName = intent?.getStringExtra(Intent.EXTRA_TITLE)?.takeIf { it.isNotBlank() },
-                documentWindow = isDocumentWindow
-            )
+            AppLockGate(activity = this) {
+                DocsApp(
+                    shortcutRoute = effectiveRoute,
+                    incomingPdfUri = incomingPdfUri,
+                    incomingDocumentName = intent?.getStringExtra(Intent.EXTRA_TITLE)?.takeIf { it.isNotBlank() },
+                    documentWindow = isDocumentWindow
+                )
+            }
         }
     }
 

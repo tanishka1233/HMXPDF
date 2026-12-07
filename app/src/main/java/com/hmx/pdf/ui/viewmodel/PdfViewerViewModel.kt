@@ -21,6 +21,7 @@ import com.hmx.pdf.data.repository.PdfServiceLocator
 import com.hmx.pdf.data.repository.RecentFile
 import com.hmx.pdf.data.repository.RecentFilesManager
 import com.hmx.pdf.data.repository.SaveLocationManager
+import com.hmx.pdf.diagnostics.CrashDiagnostics
 import com.hmx.pdf.domain.usecase.OpenPdfUseCase
 import com.hmx.pdf.ui.utils.AppDispatchers
 import com.hmx.pdf.ui.utils.StarPromptEventBus
@@ -543,6 +544,14 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
                 }
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
+                // Provider access failures and ordinary I/O are user/environment problems, not
+                // internal defects. Capture the unexpected ones locally so they can be reviewed.
+                if (error !is java.io.IOException &&
+                    error !is SecurityException &&
+                    error !is OutOfMemoryError
+                ) {
+                    CrashDiagnostics.reportRecoverable(context, error, "pdf_viewer")
+                }
                 if (generation == openGeneration) {
                     // Once the view has adopted the document, deleting its decrypted backing file
                     // under the open PdfDocument would break a working viewer. The session stays

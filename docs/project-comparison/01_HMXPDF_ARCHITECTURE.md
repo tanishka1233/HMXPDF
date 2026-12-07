@@ -195,6 +195,10 @@ so all renderer access is serialized through a lock.
 - **Autosave/recovery:** `AutosaveCoordinator`, `EditorCheckpointStore`, `EditorTempFiles`,
   `SaveRecovery`, `LocalDocumentMirror`.
 - **Bookmarks/signatures:** `PdfPageBookmarksManager`, `SignatureManager`.
+- **Diagnostics:** `CrashReportStore` keeps sanitized, de-duplicated reports under
+  `files/crash-reports/` (20 reports / 30 days, atomic writes, corrupt files discarded).
+- **App lock:** `AppSettingsManager` stores only an on/off flag; `AppLockSession` holds the
+  process unlock/grace state. Authentication is delegated to AndroidX `BiometricPrompt`.
 - **No Room database** is used; the app is SharedPreferences + files.
 
 ## 11. Security-relevant manifest facts
@@ -205,6 +209,10 @@ so all renderer access is serialized through a lock.
 - `FileProvider` (`${applicationId}.provider`) with cache `scan_images/`, `shared/`, and
   external-files paths.
 - `DocumentActivity` is **not exported**; `QuickPreviewActivity` is the external entry point.
+- `HmxApplication` installs the local uncaught-exception handler before any Activity starts.
+- Optional app lock gates MainActivity, DocumentActivity and QuickPreviewActivity; the setting is
+  off by default and HMXPDF never stores a biometric or device credential.
+- `files/crash-reports/` is excluded from legacy and API 31+ backups.
 - Office engine service is not exported and runs in `:office`.
 - WebView Safe Browsing disabled and metrics opted out; local-content WebViews block external
   loads, while URL→PDF intentionally loads the user-entered address.
@@ -238,3 +246,21 @@ Three workflows:
 - No Rust/NDK engine; heavy PDF operations are Java/Kotlin and may be slower on low-end devices.
 - `allowBackup=true` means document metadata/settings may be included in platform backups unless
   excluded by rules (rules exist, but should be audited).
+
+## 15. Local diagnostics and optional app lock
+
+- **Crash diagnostics.** `HmxApplication` installs `CrashDiagnostics` as the process
+  uncaught-exception handler. A failure becomes a `CrashReport` whose message and stack are
+  sanitized (URIs, absolute paths, e-mail addresses, token-like values and long identifiers are
+  redacted) and written atomically to `files/crash-reports/`. `CrashReportStore` de-duplicates by
+  fingerprint, caps the store at 20 reports / 30 days and deletes corrupt files. Fatal reports are
+  offered on the next launch with exactly `Cancel` and `Send Now`; both are local-only. Recoverable
+  internal failures (for example an unexpected Quick Preview error) use the same store. Nothing is
+  uploaded.
+- **Optional app lock.** `AppLockGate` wraps the real content of MainActivity (and therefore
+  DocumentActivity) and QuickPreviewActivity. When enabled, an opaque lock screen replaces the
+  content until AndroidX `BiometricPrompt` reports success, so external document intents cannot
+  draw a document behind the prompt. Device-credential fallback is used where supported.
+  `AppLockSession` keeps the process unlocked across the app's own Activities and re-locks after a
+  30-second absence. If no authenticator is available, the session is unlocked rather than
+  trapping the user. HMXPDF stores only the on/off preference.

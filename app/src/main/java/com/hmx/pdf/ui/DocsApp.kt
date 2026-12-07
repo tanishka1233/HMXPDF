@@ -63,6 +63,7 @@ import com.hmx.pdf.data.repository.AppSettingsManager
 import com.hmx.pdf.data.repository.GitHubStarPromptManager
 import com.hmx.pdf.data.repository.OnboardingManager
 import com.hmx.pdf.data.repository.SaveRecovery
+import com.hmx.pdf.diagnostics.CrashReportPromptHost
 import com.hmx.pdf.ui.components.DocsBottomTabs
 import com.hmx.pdf.ui.components.LiquidButton
 import com.hmx.pdf.ui.components.liquidGlassPanel
@@ -711,6 +712,17 @@ fun DocsApp(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+
+                // A fatal crash from a previous process (or a recoverable internal failure) waits
+                // here. It is deliberately local-only: Cancel deletes the report, Send Now keeps it
+                // in private storage. Never stack it on the tour or What's New.
+                CrashReportPromptHost(
+                    isDarkMode = isDarkMode,
+                    backdrop = contentBackdrop,
+                    enabled = !needsOnboarding &&
+                        currentRoute != com.hmx.pdf.ui.navigation.ROUTE_ONBOARDING &&
+                        currentRoute != com.hmx.pdf.ui.navigation.ROUTE_WHATS_NEW
+                )
 
                 // Last child: above the tab bar and dialogs, outside the layer it samples.
                 GlassOverlayLayer(overlayHost, contentBackdrop)

@@ -58,6 +58,30 @@ Android permissions are requested for features that need them:
 
 Device and Android-version availability can affect individual features.
 
+## Local crash diagnostics
+
+HMXPDF can keep a small diagnostic report when the app closes unexpectedly or
+hits an internal problem it cannot recover from. Reports are written to private
+app storage under `files/crash-reports/`, limited to 20 reports and 30 days, and
+de-duplicated by a fingerprint of the failure. Before writing, HMXPDF removes
+document URIs, absolute file paths, e-mail addresses, token-like values and long
+identifiers.
+
+The next launch may ask whether to keep a fatal report. **Send Now** only
+confirms the local save; **Cancel** deletes the report. Nothing is uploaded,
+mailed or sent to an HMXPDF server. Settings shows how many reports are stored
+and can delete all of them.
+
+## Optional app lock
+
+App lock is off by default. When you enable it, HMXPDF asks Android for the
+device's biometric or screen-lock credential before showing the main app, a
+document window or Quick Preview. HMXPDF never receives, stores or transmits a
+fingerprint, face template or device credential; Android owns the prompt and only
+returns whether authentication succeeded. If the device no longer has any usable
+authentication method, the app skips the lock for that session instead of locking
+you out.
+
 ## Backups
 
 HMXPDF keeps Android Auto Backup enabled so ordinary preferences (theme, language,
@@ -68,6 +92,7 @@ user content or document metadata:
   `Downloads/` directories;
 - saved signature images (`files/signatures/`);
 - the Office engine's private home directory (`files/office-home/`);
+- local crash reports (`files/crash-reports/`);
 - Recent Files metadata (`clearpdf_recents.xml`), the durable-copy path map
   (`clearpdf_doc_mirror.xml`), and per-document page bookmarks
   (`clearpdf_page_bookmarks.xml`).

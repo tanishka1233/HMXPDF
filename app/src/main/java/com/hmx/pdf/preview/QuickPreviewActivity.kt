@@ -13,25 +13,30 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.hmx.pdf.DocumentActivity
 import com.hmx.pdf.R
 import com.hmx.pdf.data.repository.AppSettingsManager
 import com.hmx.pdf.data.repository.OnboardingManager
+import com.hmx.pdf.diagnostics.CrashReportPromptHost
+import com.hmx.pdf.security.AppLockGate
 import com.hmx.pdf.ui.components.GlassSettings
 import com.hmx.pdf.ui.theme.LocalIsDarkMode
 import com.hmx.pdf.ui.utils.LocaleHelper
@@ -53,7 +58,7 @@ import kotlinx.coroutines.withContext
  * gave HMXPDF; Share / Open with stream a temporary copy into the FileProvider area so the grant
  * is not lost across apps; Save to Downloads never touches the original.
  */
-class QuickPreviewActivity : ComponentActivity() {
+class QuickPreviewActivity : FragmentActivity() {
 
     private val viewModel: QuickPreviewViewModel by viewModels()
     private var request: PreviewRequest? = null
@@ -114,17 +119,25 @@ class QuickPreviewActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalIsDarkMode provides isDark) {
                 MaterialTheme {
-                    QuickPreviewScreen(
-                        state = state,
-                        isDark = isDark,
-                        onClose = { finishQuietly() },
-                        onOpen = { launchFull(animate = true) },
-                        onShare = ::shareCurrent,
-                        onSave = ::saveCurrent,
-                        onOpenWith = ::openWithCurrent,
-                        onRenderPage = viewModel::renderPage,
-                        onViewportChanged = viewModel::onViewportChanged
-                    )
+                    AppLockGate(activity = this@QuickPreviewActivity) {
+                        Box(Modifier.fillMaxSize()) {
+                            QuickPreviewScreen(
+                                state = state,
+                                isDark = isDark,
+                                onClose = { finishQuietly() },
+                                onOpen = { launchFull(animate = true) },
+                                onShare = ::shareCurrent,
+                                onSave = ::saveCurrent,
+                                onOpenWith = ::openWithCurrent,
+                                onRenderPage = viewModel::renderPage,
+                                onViewportChanged = viewModel::onViewportChanged
+                            )
+                            CrashReportPromptHost(
+                                isDarkMode = isDark,
+                                backdrop = null
+                            )
+                        }
+                    }
                 }
             }
         }
