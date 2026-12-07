@@ -1151,4 +1151,27 @@
     <string name="quick_preview_save_failed">Не удалось сохранить копию</string>
     <string name="quick_preview_share_unavailable">Нет приложения для отправки этого файла</string>
     <string name="quick_preview_open_failed">Полный просмотрщик не смог открыть файл</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">Диагностический отчёт</string>
+    <string name="crash_report_fatal_body">В прошлый раз HMXPDF неожиданно закрылся. Вы можете сохранить диагностический отчёт в приватном хранилище приложения на этом устройстве.</string>
+    <string name="crash_report_recoverable_body">В %1$s произошла ошибка. Вы можете сохранить диагностический отчёт в приватном хранилище приложения на этом устройстве.</string>
+    <string name="crash_report_local_only">Ничего не отправляется. Отчёт остаётся на этом устройстве, и его можно удалить в настройках.</string>
+    <string name="crash_report_cancel">Отмена</string>
+    <string name="crash_report_send_now">Отправить сейчас</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">Безопасность</string>
+    <string name="settings_app_lock">Блокировка приложения</string>
+    <string name="settings_app_lock_desc">Запрашивать отпечаток пальца или блокировку экрана при открытии HMXPDF.</string>
+    <string name="settings_app_lock_unavailable">Сначала настройте отпечаток пальца или блокировку экрана на этом устройстве.</string>
+    <string name="app_lock_title">HMXPDF заблокирован</string>
+    <string name="app_lock_body">Разблокируйте, чтобы просмотреть документы.</string>
+    <string name="app_lock_unlock">Разблокировать</string>
+    <string name="app_lock_unavailable">Аутентификация недоступна. Блокировка приложения пропущена для этого сеанса.</string>
+    <string name="app_lock_prompt_title">Разблокировать HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">Подтвердите, что это вы, чтобы открыть документы</string>
+    <string name="settings_crash_reports">Отчёты о сбоях</string>
+    <string name="settings_crash_reports_desc">На этом устройстве сохранено: %1$d. Никогда не отправляются.</string>
+    <string name="settings_delete_reports">Удалить</string>
 </resources>

@@ -1146,4 +1146,27 @@
     <string name="quick_preview_save_failed">No se pudo guardar una copia</string>
     <string name="quick_preview_share_unavailable">Ninguna app puede compartir este archivo</string>
     <string name="quick_preview_open_failed">El visor completo no pudo abrir este archivo</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">Informe de diagnóstico</string>
+    <string name="crash_report_fatal_body">HMXPDF se cerró inesperadamente la última vez. Puedes guardar un informe de diagnóstico en el almacenamiento privado de la app en este dispositivo.</string>
+    <string name="crash_report_recoverable_body">Algo salió mal en %1$s. Puedes guardar un informe de diagnóstico en el almacenamiento privado de la app en este dispositivo.</string>
+    <string name="crash_report_local_only">No se sube nada. El informe permanece en este dispositivo y puedes eliminarlo en Ajustes.</string>
+    <string name="crash_report_cancel">Cancelar</string>
+    <string name="crash_report_send_now">Enviar ahora</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">Seguridad</string>
+    <string name="settings_app_lock">Bloqueo de la app</string>
+    <string name="settings_app_lock_desc">Pide tu huella o el bloqueo de pantalla al abrir HMXPDF.</string>
+    <string name="settings_app_lock_unavailable">Configura primero una huella o un bloqueo de pantalla en este dispositivo.</string>
+    <string name="app_lock_title">HMXPDF está bloqueada</string>
+    <string name="app_lock_body">Desbloquea para ver tus documentos.</string>
+    <string name="app_lock_unlock">Desbloquear</string>
+    <string name="app_lock_unavailable">La autenticación no está disponible. El bloqueo de la app se omitió en esta sesión.</string>
+    <string name="app_lock_prompt_title">Desbloquear HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">Confirma que eres tú para abrir tus documentos</string>
+    <string name="settings_crash_reports">Informes de fallos</string>
+    <string name="settings_crash_reports_desc">Hay %1$d guardados en este dispositivo. Nunca se suben.</string>
+    <string name="settings_delete_reports">Eliminar</string>
 </resources>

@@ -1144,4 +1144,27 @@
     <string name="quick_preview_save_failed">Não foi possível guardar uma cópia</string>
     <string name="quick_preview_share_unavailable">Nenhuma app pode partilhar este ficheiro</string>
     <string name="quick_preview_open_failed">O visualizador completo não conseguiu abrir este ficheiro</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">Relatório de diagnóstico</string>
+    <string name="crash_report_fatal_body">O HMXPDF fechou inesperadamente da última vez. Pode guardar um relatório de diagnóstico no armazenamento privado da aplicação neste dispositivo.</string>
+    <string name="crash_report_recoverable_body">Ocorreu um problema em %1$s. Pode guardar um relatório de diagnóstico no armazenamento privado da aplicação neste dispositivo.</string>
+    <string name="crash_report_local_only">Nada é enviado. O relatório fica neste dispositivo e pode ser eliminado nas Definições.</string>
+    <string name="crash_report_cancel">Cancelar</string>
+    <string name="crash_report_send_now">Enviar agora</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">Segurança</string>
+    <string name="settings_app_lock">Bloqueio da aplicação</string>
+    <string name="settings_app_lock_desc">Peça a impressão digital ou o bloqueio do ecrã ao abrir o HMXPDF.</string>
+    <string name="settings_app_lock_unavailable">Configure primeiro uma impressão digital ou um bloqueio de ecrã neste dispositivo.</string>
+    <string name="app_lock_title">O HMXPDF está bloqueado</string>
+    <string name="app_lock_body">Desbloqueie para ver os seus documentos.</string>
+    <string name="app_lock_unlock">Desbloquear</string>
+    <string name="app_lock_unavailable">A autenticação não está disponível. O bloqueio da aplicação foi ignorado nesta sessão.</string>
+    <string name="app_lock_prompt_title">Desbloquear o HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">Confirme que é você para abrir os seus documentos</string>
+    <string name="settings_crash_reports">Relatórios de falhas</string>
+    <string name="settings_crash_reports_desc">%1$d guardados neste dispositivo. Nunca enviados.</string>
+    <string name="settings_delete_reports">Eliminar</string>
 </resources>

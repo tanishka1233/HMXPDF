@@ -1121,4 +1121,27 @@
     <string name="quick_preview_save_failed">تعذّر حفظ نسخة</string>
     <string name="quick_preview_share_unavailable">لا يوجد تطبيق يمكنه مشاركة هذا الملف</string>
     <string name="quick_preview_open_failed">تعذّر على العارض الكامل فتح هذا الملف</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">تقرير تشخيصي</string>
+    <string name="crash_report_fatal_body">أُغلق HMXPDF بشكل غير متوقع في المرة السابقة. يمكنك الاحتفاظ بتقرير تشخيصي في مساحة التخزين الخاصة بالتطبيق على هذا الجهاز.</string>
+    <string name="crash_report_recoverable_body">حدث خطأ ما في %1$s. يمكنك الاحتفاظ بتقرير تشخيصي في مساحة التخزين الخاصة بالتطبيق على هذا الجهاز.</string>
+    <string name="crash_report_local_only">لا يتم رفع أي شيء. يبقى التقرير على هذا الجهاز ويمكن حذفه من الإعدادات.</string>
+    <string name="crash_report_cancel">إلغاء</string>
+    <string name="crash_report_send_now">إرسال الآن</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">الأمان</string>
+    <string name="settings_app_lock">قفل التطبيق</string>
+    <string name="settings_app_lock_desc">اطلب بصمة إصبعك أو قفل الشاشة عند فتح HMXPDF.</string>
+    <string name="settings_app_lock_unavailable">قم بإعداد بصمة إصبع أو قفل شاشة على هذا الجهاز أولاً.</string>
+    <string name="app_lock_title">HMXPDF مقفل</string>
+    <string name="app_lock_body">افتح القفل لعرض مستنداتك.</string>
+    <string name="app_lock_unlock">فتح القفل</string>
+    <string name="app_lock_unavailable">المصادقة غير متاحة. تم تخطي قفل التطبيق لهذه الجلسة.</string>
+    <string name="app_lock_prompt_title">فتح قفل HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">أكد أنك أنت من يفتح مستنداتك</string>
+    <string name="settings_crash_reports">تقارير الأعطال</string>
+    <string name="settings_crash_reports_desc">تم حفظ %1$d على هذا الجهاز. لا يتم رفعها أبداً.</string>
+    <string name="settings_delete_reports">حذف</string>
 </resources>
