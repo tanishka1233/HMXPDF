@@ -61,13 +61,18 @@ object CrashDiagnostics {
         runCatching { store(context).count() }.getOrDefault(0)
 
     fun acknowledge(context: Context, fingerprint: String): Boolean =
-        runCatching { store(context).acknowledge(fingerprint) }.getOrDefault(false)
+        runCatching { store(context).acknowledge(fingerprint) }
+            .getOrDefault(false)
+            .also { changed -> if (changed) _revision.update { it + 1 } }
 
     fun discard(context: Context, fingerprint: String): Boolean =
-        runCatching { store(context).delete(fingerprint) }.getOrDefault(false)
+        runCatching { store(context).delete(fingerprint) }
+            .getOrDefault(false)
+            .also { changed -> if (changed) _revision.update { it + 1 } }
 
     fun clear(context: Context) {
         runCatching { store(context).clear() }
+        _revision.update { it + 1 }
     }
 
     /** Captures a problem the app handled but could not resolve. Never throws. */

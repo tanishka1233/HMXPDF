@@ -28,6 +28,15 @@ internal object CrashSanitizer {
     private val longHexPattern = Regex("""\b[0-9a-fA-F]{32,}\b""")
     private val documentNamePattern =
         Regex("""(?i)["']([^"']{0,200}\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|rtf|odt|ods|odp|zip|png|jpe?g|gif))["']""")
+    /**
+     * A document name that appears without quotes, e.g. "Could not open Report.pdf". The name part
+     * deliberately excludes `.` and `/`, so package/class names such as `com.hmx.pdf.Foo` in a
+     * stack trace are never mistaken for a file and the diagnostic stays useful.
+     */
+    private val bareDocumentNamePattern = Regex(
+        """(?i)(?<![\w./-])[A-Za-z0-9][A-Za-z0-9 _()+-]{0,100}\.""" +
+            """(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|rtf|odt|ods|odp|zip|png|jpe?g|gif)\b"""
+    )
 
     /** Sanitizes free text and bounds it so a huge message cannot bloat the report. */
     fun sanitizeText(text: String?, maxLength: Int = MAX_MESSAGE_LENGTH): String {
@@ -40,6 +49,7 @@ internal object CrashSanitizer {
         value = uuidPattern.replace(value, "…")
         value = longHexPattern.replace(value, "…")
         value = documentNamePattern.replace(value, "\"…\"")
+        value = bareDocumentNamePattern.replace(value, "…")
         return value.take(maxLength)
     }
 

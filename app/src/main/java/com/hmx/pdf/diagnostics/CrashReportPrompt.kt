@@ -13,6 +13,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,13 +27,18 @@ import com.hmx.pdf.ui.components.GlassDialogAction
 import com.hmx.pdf.ui.theme.LiquidGlassColors
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Shows the local diagnostic prompt for the oldest pending [CrashReport].
+ * Shows the local diagnostic prompt for the most recent pending [CrashReport].
  *
- * The two actions are deliberately exactly `Cancel` and `Send Now`. Neither leaves the device:
- * `Send Now` marks the already-captured report as kept in private storage, and `Cancel` deletes it.
+ * The two actions are deliberately exactly `Cancel` and `Send Now`. Neither leaves the device and
+ * neither deletes the report: the report is already saved before this prompt is shown. `Cancel`
+ * closes the prompt and keeps it in private storage; `Send Now` is the explicit confirmation that
+ * the local copy is saved. Removing reports is only possible from Settings (or by the retention
+ * limit), so dismissing the prompt can never destroy the only diagnostic copy.
  *
  * Use [backdrop] inside the main liquid-glass host. Quick Preview has no app backdrop, so passing
  * `null` falls back to a platform dialog with the same text and actions.
@@ -44,6 +50,7 @@ fun CrashReportPromptHost(
     enabled: Boolean = true
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<List<CrashReport>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     val revision by CrashDiagnostics.revision.collectAsState()
@@ -56,14 +63,21 @@ fun CrashReportPromptHost(
     val report = pending.firstOrNull()
     if (!loaded || !enabled || report == null) return
 
-    val dismiss: () -> Unit = {
-        CrashDiagnostics.discard(context, report.fingerprint)
+    // Cancel keeps the local report (only Settings can delete it). Both actions therefore mark the
+    // report as seen so it is not offered again on every launch; Send Now is the explicit "saved"
+    // confirmation, while Cancel is a quiet dismissal. The acknowledgement is file I/O, so it runs
+    // off the UI thread; the prompt closes immediately in both cases.
+    val settle: () -> Unit = {
+        val fingerprint = report.fingerprint
         pending = pending.drop(1)
+        scope.launch(Dispatchers.IO) {
+            // The prompt may leave the composition right after the tap; the local acknowledgement
+            // must still be written, so it is not cancellable once started.
+            withContext(NonCancellable) { CrashDiagnostics.acknowledge(context, fingerprint) }
+        }
     }
-    val sendNow: () -> Unit = {
-        CrashDiagnostics.acknowledge(context, report.fingerprint)
-        pending = pending.drop(1)
-    }
+    val dismiss: () -> Unit = settle
+    val sendNow: () -> Unit = settle
     val title = stringResource(R.string.crash_report_title)
 
     if (backdrop != null) {

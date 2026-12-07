@@ -714,8 +714,9 @@ fun DocsApp(
                 }
 
                 // A fatal crash from a previous process (or a recoverable internal failure) waits
-                // here. It is deliberately local-only: Cancel deletes the report, Send Now keeps it
-                // in private storage. Never stack it on the tour or What's New.
+                // here. It is deliberately local-only: both Cancel and Send Now keep the saved
+                // report in private storage; only Settings can delete it. Never stack it on the
+                // tour or What's New.
                 CrashReportPromptHost(
                     isDarkMode = isDarkMode,
                     backdrop = contentBackdrop,

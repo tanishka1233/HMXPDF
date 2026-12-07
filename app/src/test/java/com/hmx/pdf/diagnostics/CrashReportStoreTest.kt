@@ -69,6 +69,16 @@ class CrashReportStoreTest {
     }
 
     @Test
+    fun sanitizerRemovesBareDocumentNamesButKeepsClassNames() {
+        val raw = "Could not open Secret Merged Report.pdf at com.hmx.pdf.Foo.bar(Foo.kt:12)"
+
+        val clean = CrashSanitizer.sanitizeText(raw, 2_000)
+
+        assertFalse("A bare document name must not be stored", clean.contains("Secret Merged Report"))
+        assertTrue(clean.contains("com.hmx.pdf.Foo.bar(Foo.kt:12)"))
+    }
+
+    @Test
     fun sanitizerKeepsClassAndFrameInformation() {
         val trace = "java.lang.IllegalStateException: boom\n" +
             "\tat com.hmx.pdf.Foo.bar(Foo.kt:12)\n" +
@@ -123,6 +133,20 @@ class CrashReportStoreTest {
 
         assertTrue(store.delete(saved.fingerprint))
         assertEquals(0, store.all().size)
+    }
+
+    @Test
+    fun cancellingThePromptKeepsTheReportAvailableLocally() {
+        val store = store()
+        val saved = store.save(report())
+
+        // Cancel in the prompt now acknowledges the report instead of deleting it.
+        assertTrue(store.acknowledge(saved.fingerprint))
+
+        assertEquals(1, store.all().size)
+        assertTrue(store.all().single().acknowledged)
+        assertEquals(0, store.pending().size)
+        assertTrue("Only an explicit delete may remove the local copy", store.delete(saved.fingerprint))
     }
 
     @Test
