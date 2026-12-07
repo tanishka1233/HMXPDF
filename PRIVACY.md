@@ -64,19 +64,23 @@ HMXPDF can keep a small diagnostic report when the app closes unexpectedly or
 hits an internal problem it cannot recover from. Reports are written to private
 app storage under `files/crash-reports/`, limited to 20 reports and 30 days, and
 de-duplicated by a fingerprint of the failure. Before writing, HMXPDF removes
-document URIs, absolute file paths, e-mail addresses, token-like values and long
-identifiers.
+document URIs, absolute file paths, bare or quoted document names, e-mail
+addresses, token-like values and long identifiers.
 
-The next launch may ask whether to keep a fatal report. **Send Now** only
-confirms the local save; **Cancel** deletes the report. Nothing is uploaded,
-mailed or sent to an HMXPDF server. Settings shows how many reports are stored
-and can delete all of them.
+The next launch may ask whether to keep a fatal report. Both **Cancel** and
+**Send Now** close the prompt and keep the report in private storage; **Send
+Now** is the explicit confirmation that the local copy is saved. Only the
+Settings delete action (or the 20-report / 30-day limit) removes reports.
+Nothing is uploaded, mailed or sent to an HMXPDF server. Settings shows how
+many reports are stored and can delete all of them.
 
 ## Optional app lock
 
 App lock is off by default. When you enable it, HMXPDF asks Android for the
 device's biometric or screen-lock credential before showing the main app, a
-document window or Quick Preview. HMXPDF never receives, stores or transmits a
+document window or Quick Preview. The app locks as soon as its last window
+stops, so reopening it from Recents or through another app's document intent
+asks again; rotating the device does not. HMXPDF never receives, stores or transmits a
 fingerprint, face template or device credential; Android owns the prompt and only
 returns whether authentication succeeded. If the device no longer has any usable
 authentication method, the app skips the lock for that session instead of locking

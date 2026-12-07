@@ -56,14 +56,16 @@ Entries reference the commits that introduced each change.
   written atomically, and stripped of document URIs, paths, e-mail addresses, token-like values
   and long identifiers. Corrupt files are deleted instead of breaking a launch.
 - **Local-only prompt.** A fatal report is offered on the next launch; the two actions are exactly
-  `Cancel` and `Send Now`. Both stay on the device: `Cancel` deletes the report, and `Send Now`
-  only confirms the local save. Settings shows the saved count and can delete all reports.
+  `Cancel` and `Send Now`. Both stay on the device and keep the report: `Cancel` dismisses the
+  prompt and `Send Now` confirms the local save. Only Settings (or the retention limit) deletes
+  reports, so dismissing the prompt cannot destroy the diagnostic copy.
 - **Optional app lock (off by default).** AndroidX `BiometricPrompt` protects MainActivity,
   DocumentActivity, Quick Preview and external document intents, with device-credential fallback
   where the platform supports it. HMXPDF stores only the on/off flag; it never stores a biometric
-  or credential. The app re-locks after a real absence beyond a short grace period, while moving
-  between its own Activities stays unlocked. If the device has no usable authentication, the lock
-  is skipped for that session instead of trapping the user.
+  or credential. The app locks as soon as its last Activity stops, so a warm process cannot reopen
+  content without authenticating; moving between its own Activities and rotating the device stay
+  unlocked. Enabling the switch locks immediately. If the device has no usable authentication, the
+  lock is skipped for that session instead of trapping the user.
 - JVM tests for the crash store/sanitizer and the app-lock state machine, plus backup exclusions
   for `files/crash-reports/`.
 

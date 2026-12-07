@@ -28,8 +28,9 @@
   occurrence count, writes through a temporary file + rename, and deletes unreadable or corrupt
   files instead of failing a launch.
 - A fatal report is offered on the **next launch**, never from the process that died. The prompt has
-  exactly two actions: `Cancel` (delete) and `Send Now` (mark the already-saved report as kept).
-  Both are local-only; nothing is uploaded, mailed or sent to a server.
+  exactly two actions: `Cancel` (dismiss, keep the saved report) and `Send Now` (confirm the local
+  save). Both are local-only; nothing is uploaded, mailed or sent to a server. Only Settings (or
+  retention) removes reports.
 - Recoverable internal failures use the same store: an unexpected Quick Preview error
   (`PreviewFailureKind.OTHER`) and an unexpected PDF-open error that is not `IOException`,
   `SecurityException`, `OutOfMemoryError` or cancellation.
@@ -63,9 +64,9 @@
 - `AppLockGate` wraps the real content of MainActivity (and therefore DocumentActivity) and
   QuickPreviewActivity. While locked, an opaque lock screen replaces the content, so an external
   document intent cannot draw a document behind a translucent prompt.
-- `AppLockSession` keeps the process unlocked across the app's own Activities and re-locks after a
-  30-second absence. The setting is re-read on each `ON_START`, so enabling it in Settings takes
-  effect the next time the app returns.
+- `AppLockSession` keeps the process unlocked across the app's own Activities and locks as soon as
+  the last one stops. A configuration change is excluded so rotation does not demand a second
+  authentication. The setting is watched live, so enabling it locks the current screen immediately.
 - If no usable authenticator exists, the session is unlocked for that run instead of trapping the
   user; the user is told why.
 
@@ -87,8 +88,9 @@ JVM tests added:
 - `app/src/test/java/com/hmx/pdf/diagnostics/CrashReportStoreTest.kt` — sanitizer redaction,
   fingerprint stability, de-duplication, acknowledgement vs deletion, corrupt-file handling,
   capacity bound, age retention, atomic writes and on-disk sanitization.
-- `app/src/test/java/com/hmx/pdf/security/AppLockSessionTest.kt` — starts locked, short background
-  grace, long absence re-lock, moving between the app's own Activities, explicit lock.
+- `app/src/test/java/com/hmx/pdf/security/AppLockSessionTest.kt` — starts locked, moving between the
+  app's own Activities, immediate lock when the last Activity stops, warm-process reopen,
+  configuration-change preservation and explicit lock.
 
 ## Verification
 

@@ -261,6 +261,7 @@ Three workflows:
   DocumentActivity) and QuickPreviewActivity. When enabled, an opaque lock screen replaces the
   content until AndroidX `BiometricPrompt` reports success, so external document intents cannot
   draw a document behind the prompt. Device-credential fallback is used where supported.
-  `AppLockSession` keeps the process unlocked across the app's own Activities and re-locks after a
-  30-second absence. If no authenticator is available, the session is unlocked rather than
-  trapping the user. HMXPDF stores only the on/off preference.
+  `AppLockSession` keeps the process unlocked across the app's own Activities and locks as soon as
+  the last one stops; a configuration change is excluded so rotation does not re-prompt. If no
+  authenticator is available, the session is unlocked rather than trapping the user. HMXPDF stores
+  only the on/off preference.
