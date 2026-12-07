@@ -6,15 +6,12 @@ import org.junit.Test
 
 /**
  * The optional app-lock state machine, tested as pure JVM code. R8 requires the app to start
- * locked, stay unlocked while moving between its own Activities, and lock again after a real
- * absence longer than the grace period.
+ * locked, stay unlocked while moving between its own Activities, lock as soon as the last Activity
+ * stops, and keep the grant across a configuration change.
  */
 class AppLockSessionTest {
 
-    private var now = 1_000_000L
-
-    private fun state(graceMs: Long = 1_000L): AppLockSessionState =
-        AppLockSessionState(graceMs = graceMs, clock = { now })
+    private fun state(): AppLockSessionState = AppLockSessionState()
 
     @Test
     fun aNewProcessStartsLocked() {
@@ -22,45 +19,67 @@ class AppLockSessionTest {
     }
 
     @Test
-    fun unlockingSurvivesAShortTripToTheBackground() {
-        val session = state(graceMs = 1_000L)
-        assertFalse(session.onActivityStarted())
+    fun unlockingSurvivesMovingBetweenOwnActivities() {
+        val session = state()
+        assertFalse(session.onActivityStarted()) // MainActivity
 
         session.unlock()
         assertTrue(session.isUnlocked())
 
-        session.onActivityStopped()
-        now += 500L
-        assertTrue(session.onActivityStarted())
+        assertTrue(session.onActivityStarted()) // DocumentActivity / Quick Preview
+        session.onActivityStopped() // MainActivity stops behind it
+        assertTrue("Moving between the app's own Activities is not backgrounding", session.isUnlocked())
+
+        assertTrue(session.onActivityStarted()) // MainActivity returns
     }
 
     @Test
-    fun aLongAbsenceLocksAgain() {
-        val session = state(graceMs = 1_000L)
+    fun leavingTheAppLocksImmediatelyEvenForAShortTrip() {
+        val session = state()
         session.onActivityStarted()
         session.unlock()
 
-        session.onActivityStopped()
-        now += 1_500L
+        session.onActivityStopped() // the last Activity stopped: Home / Recents / external app
 
+        assertFalse("Any return to the foreground must authenticate", session.isUnlocked())
         assertFalse(session.onActivityStarted())
     }
 
     @Test
-    fun movingBetweenTwoActivitiesIsNotBackgroundingTheApp() {
-        val session = state(graceMs = 1_000L)
-        session.onActivityStarted() // MainActivity
+    fun aWarmProcessCannotReopenWithoutAuthenticating() {
+        val session = state()
+        session.onActivityStarted()
         session.unlock()
-        session.onActivityStarted() // DocumentActivity / Quick Preview
-        session.onActivityStopped() // MainActivity stops behind it
+        session.onActivityStopped()
+        session.onActivityStarted() // reopen from Recents or via an external document intent
+        assertFalse(session.isUnlocked())
+    }
 
-        now += 5_000L
-        assertTrue(session.onActivityStarted()) // MainActivity returns while the document is open
+    @Test
+    fun theLastOfTwoActivitiesLocksTheSession() {
+        val session = state()
+        session.onActivityStarted()
+        session.unlock()
+        session.onActivityStarted()
 
         session.onActivityStopped()
+        assertTrue(session.isUnlocked())
+
         session.onActivityStopped()
-        now += 5_000L
-        assertFalse(session.onActivityStarted())
+        assertFalse(session.isUnlocked())
+    }
+
+    @Test
+    fun configurationChangeDoesNotForceAuthentication() {
+        val session = state()
+        session.onActivityStarted()
+        session.unlock()
+
+        // A rotation tears down the old Activity and recreates it; it is not a background trip.
+        session.onActivityStopped(lockWhenLast = false)
+        assertTrue(session.isUnlocked())
+
+        assertTrue(session.onActivityStarted())
     }
 
     @Test

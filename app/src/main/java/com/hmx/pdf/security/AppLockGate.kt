@@ -1,5 +1,6 @@
 package com.hmx.pdf.security
 
+import android.content.SharedPreferences
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,42 +75,69 @@ fun AppLockGate(
     }
 
     // Keep the process-level session in step with every Activity's lifecycle. The setting is
-    // re-read on each ON_START so enabling it in Settings takes effect the next time the app comes
-    // back, without restarting. Adding an observer to an already-started lifecycle replays
-    // ON_START, so the first composition is covered too.
-    DisposableEffect(lifecycleOwner) {
+    // re-read on each ON_START and watched live, so turning the lock on takes effect immediately
+    // (and prompts over the current screen) instead of only after a restart.
+    //
+    // Locking happens when the *last* HMXPDF Activity stops. A configuration change is the one
+    // exception: the Activity is recreated, not backgrounded, so the rotation must not force a
+    // second authentication.
+    DisposableEffect(lifecycleOwner, context) {
         var started = false
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
                     val nowEnabled = AppSettingsManager.getAppLockEnabled(context)
                     enabled = nowEnabled
-                    if (nowEnabled) {
+                    // Track the Activity even while the setting is off. Otherwise enabling the
+                    // lock mid-session would not be paired with a later ON_STOP, the session would
+                    // stay "unlocked" for the rest of the process, and the very next return would
+                    // bypass the prompt.
+                    if (!started) {
                         started = true
                         AppLockSession.onActivityStarted()
+                    }
+                    if (nowEnabled) {
                         unlocked = AppLockSession.isUnlocked()
                     } else {
                         // Turning the lock off must not leave a stale "unlocked" grant behind if
                         // it is turned on again in the same process.
-                        if (started) {
-                            started = false
-                            AppLockSession.onActivityStopped()
-                        }
                         AppLockSession.lockNow()
                     }
                 }
 
                 Lifecycle.Event.ON_STOP -> if (started) {
                     started = false
-                    AppLockSession.onActivityStopped()
+                    AppLockSession.onActivityStopped(
+                        lockWhenLast = !activity.isChangingConfigurations
+                    )
                 }
 
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+
+        val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == AppSettingsManager.KEY_APP_LOCK) {
+                val nowEnabled = AppSettingsManager.getAppLockEnabled(context)
+                enabled = nowEnabled
+                if (nowEnabled) {
+                    // Lock what is on screen now. The effect below asks for authentication, which
+                    // makes the switch verifiable at once instead of on the next cold start.
+                    AppLockSession.lockNow()
+                    unlocked = false
+                }
+            }
+        }
+        AppSettingsManager.registerAppLockListener(context, preferenceListener)
+
         onDispose {
-            if (started) AppLockSession.onActivityStopped()
+            AppSettingsManager.unregisterAppLockListener(context, preferenceListener)
+            if (started) {
+                AppLockSession.onActivityStopped(
+                    lockWhenLast = !activity.isChangingConfigurations
+                )
+            }
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }

@@ -1,5 +1,6 @@
 package com.hmx.pdf.security
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import androidx.biometric.BiometricManager
@@ -26,21 +27,22 @@ internal sealed interface AppLockAuthResult {
  */
 internal object AppLockAuthenticator {
 
+    /**
+     * Whether the device can satisfy one of the authenticators the prompt offers.
+     *
+     * A secure keyguard (PIN/pattern/password) counts on every API level, not only below API 30.
+     * The single `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` query is not used as the only signal
+     * because some OEM builds report it as unavailable on PIN-only devices even though the
+     * device-credential fallback works, which previously made the Settings switch unusable or let
+     * the gate fail open.
+     */
     fun canAuthenticate(context: Context): Boolean {
-        val manager = BiometricManager.from(context)
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            manager.canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            ) == BiometricManager.BIOMETRIC_SUCCESS
-        } else {
-            val biometric = manager.canAuthenticate(
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
-            ) == BiometricManager.BIOMETRIC_SUCCESS
-            val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE)
-                as? android.app.KeyguardManager
-            biometric || keyguard?.isDeviceSecure == true
-        }
+        val biometric = BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+        if (biometric) return true
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        return keyguard?.isDeviceSecure == true
     }
 
     suspend fun authenticate(activity: FragmentActivity): AppLockAuthResult =
