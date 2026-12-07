@@ -191,6 +191,10 @@ recorded below with the exact commit and run so it can be checked independently.
 
 | Item | Value |
 | --- | --- |
-| Final code commit | `a3541d2` |
-| Final branch run | _pending — filled after the documentation commit_ |
-| Result | _pending_ |
+| Final branch commit | `51ad59a` (documentation on top of code commit `a3541d2`) |
+| Final branch run | `47845606543` |
+| Result | Success (JVM tests, lint, debug APK, instrumentation APK compilation, release guard) |
+
+The run above compiled the same application sources as `a3541d2`; the final commit only adds this
+report, the audit alignment, the changelog entry and the architecture note. No source file changed
+after the Settings run `47842873236`.
