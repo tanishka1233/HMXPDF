@@ -68,6 +68,17 @@ Entries reference the commits that introduced each change.
   lock is skipped for that session instead of trapping the user.
 - JVM tests for the crash store/sanitizer and the app-lock state machine, plus backup exclusions
   for `files/crash-reports/`.
+- **App-lock unlock latency and Liquid Glass lock screen** (2026-12-07, `0d4e302`, `8f0f2da`).
+  The lock screen is now a self-contained deep-dark Liquid Glass surface (layered gradient, frosted
+  panel, illuminated lock mark, translucent tinted Unlock pill) built from the existing
+  `liquidGlassPanel` / `LiquidButton` / `GlassSettings` components. It samples only its own
+  gradient, never protected content. A successful authentication now reveals content on its first
+  frame: the gate marks Home's first-visit entrance as already shown before applying the unlocked
+  state, removing the ~0.64 s staggered fade from a blank screen that used to follow the biometric
+  prompt. The Unlock action shows a busy state and cannot start a second prompt while the system
+  dialog is up. Debug builds log prompt → callback → state → first protected frame through
+  `UnlockTrace` (no user data; release builds stay silent). Status/navigation bar icons are light
+  over the dark lock surface and return to the content theme on dismissal.
 
 ## [2.1.1](https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1) — 2026-11-18
 

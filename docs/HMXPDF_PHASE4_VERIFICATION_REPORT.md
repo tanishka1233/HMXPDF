@@ -294,3 +294,97 @@ items above are marked "code review" wherever they appear in this report.
 - No merge, tag, release or APK publication was performed.
 - The only tag remains `v2.1.1`.
 - Phase 4 remains an unmerged feature branch; Phase 5 was not started.
+
+---
+
+## 10. Follow-up: app-lock unlock latency and Liquid Glass redesign
+
+**Date:** 2026-12-07
+**Commits:** `0d4e30248bad86b6acb5139975cb347766e75173` (redesign + first-frame fix) and
+`8f0f2da2e41a50d32015e4b80e8274caf007e14f` (Compose `remember` lint fix).
+**CI run:** [Android build #47793088658](https://github.com/tanishka1233/HMXPDF/actions/runs/47793088658)
+on `feature/hmxpdf-phase4-crash-diagnostics-app-lock` at `8f0f2da`, dispatched with
+`build_signed_release=false`. **Result:** success — JVM unit tests, Android lint, debug APK,
+instrumentation APK compilation and the release guard all passed. An earlier run
+([#47791862183](https://github.com/tanishka1233/HMXPDF/actions/runs/47791862183)) failed only at
+lint because `remember { GlassSettings.load(context) }` returns `Unit`; `8f0f2da` returns the
+Boolean sentinel `DocsApp` already uses.
+
+### 10.1 Root cause of the post-authentication pause
+
+While the app is locked, `AppLockGate` returns the opaque lock screen instead of composing
+`DocsApp`. On success it sets `unlocked = true`, so the protected content is composed for the
+first time in that frame. `HomeScreen` treated that first composition as a first visit:
+`TabEntranceState.homeShown` was still `false`, so `updateTransition(isVisible)` started every
+section at alpha 0 and `glassFade(index)` faded it in with
+`tween(480, delayMillis = 80 * index)`. The last section only began at 160 ms and reached full
+opacity at 640 ms. The biometric prompt closes in the same window, so the user saw the prompt
+dismiss and then a dark/blank screen for roughly half a second to a second before Home appeared.
+
+The wait was therefore an **entrance animation**, not authentication, navigation, I/O or a
+coroutine delay. No `delay()` exists on the success path.
+
+### 10.2 Exact fix
+
+- Before applying `unlocked = true`, the success path sets `TabEntranceState.homeShown = true`.
+  `HomeScreen` now initializes `isVisible = true`, so the transition's initial value is full
+  opacity and no fade runs. The protected content is drawn at full opacity on its first frame.
+- The gate tracks `authenticating` and disables the Unlock action while the system prompt is up,
+  so a second `LaunchedEffect` cannot cancel and relaunch the first prompt.
+- The lock screen has no entrance animation of its own and is a single opaque surface, so there
+  is no blank frame between the lock screen and the content.
+- `UnlockTrace` (debug builds only) logs `prompt requested`, `authentication callback`,
+  `unlocked state applied`, `protected content first frame` and
+  `home first-visit entrance suppressed`, with millisecond deltas. It logs no credential, URI,
+  document name or other user content, and is a no-op in a non-debuggable build.
+
+### 10.3 Before / after timing
+
+| Segment | Before | After |
+| --- | --- | --- |
+| Home entrance after unlock | 480 ms fade + 80 ms × index delay (0 / 80 / 160 ms); last section complete at 640 ms | 0 ms — content draws at full opacity on its first frame |
+| Unlock while the prompt is open | Could restart the effect and cancel/relaunch the prompt | Unlock disabled while `authenticating` |
+| Callback → content visible | Dominated by the 0.64 s entrance plus first composition; never instrumented | `UnlockTrace` reports callback → state → first frame in debug builds |
+
+The 480 ms / 640 ms values are the actual animation constants in `HomeScreen.glassFade` and are
+now absent from the unlock path. The remaining first-`DocsApp`-composition cost was **not measured
+on a device** because no emulator/device or local Android SDK is available in this environment;
+`UnlockTrace` is the measurement hook for a device run.
+
+### 10.4 UI changes (lock screen only)
+
+- Always-dark layered gradient (near-black base, indigo/blue radial illumination, top sheen), so
+  the security surface reads as a deliberate boundary and keeps white text contrast independent of
+  the app theme.
+- Frosted glass card built from the existing `Modifier.liquidGlassPanel` over a local
+  `rememberLayerBackdrop()`; the glass samples only the lock screen's own gradient, never
+  `DocsApp` or a document.
+- Illuminated lock mark: accent halo (reduced-motion aware), glass tile with a specular border.
+- Brand wordmark, "HMXPDF is locked", "Unlock to view your documents." and an error pill with a
+  live region for TalkBack.
+- Translucent tinted Unlock pill from the existing `LiquidButton`, with a spinner/busy state.
+- Scrollable, max-420 dp card; system-bar padding; light status/navigation icons over the dark
+  surface, restored to the content theme on dismissal.
+
+No other screen was redesigned.
+
+### 10.5 Regression and verification
+
+- The lock still composes no `DocsApp`/document content while locked. Success/failure/cancel
+  semantics are unchanged: `Cancelled` stays locked, `Error` stays locked and shows the message,
+  `Success` marks the process unlocked.
+- `AppLockSession`/`AppLockGate` lifecycle rules are unchanged: last-Activity-stop locking,
+  configuration-change exception, live setting listener, and fail-open when the device has no
+  usable authenticator.
+- CI (JVM tests, lint, debug APK, instrumentation APK compilation, release guard) is recorded in
+  the run above. Device biometric/PIN, rotation, process death, Quick Preview entry and external
+  intents were **not** executed here.
+
+### 10.6 Limitations
+
+- No device or emulator: visual appearance, real biometric/PIN unlock timing, system prompt
+  dismissal, OEM status-bar contrast, and Quick Preview/external-intent entry were not executed.
+  This section is not a device-verified result.
+- The first `DocsApp` composition still happens after unlock because the gate intentionally does
+  not compose protected content while locked. That composition is now the only remaining
+  app-side wait; `UnlockTrace` exists to quantify it on a device.
