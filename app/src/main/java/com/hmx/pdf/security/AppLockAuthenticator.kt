@@ -54,6 +54,7 @@ internal object AppLockAuthenticator {
                     override fun onAuthenticationSucceeded(
                         result: BiometricPrompt.AuthenticationResult
                     ) {
+                        UnlockTrace.authenticated(activity)
                         if (continuation.isActive) continuation.resume(AppLockAuthResult.Success)
                     }
 
@@ -75,6 +76,7 @@ internal object AppLockAuthenticator {
                 }
             )
             continuation.invokeOnCancellation { runCatching { prompt.cancelAuthentication() } }
+            UnlockTrace.prompt(activity)
             runCatching { prompt.authenticate(promptInfo(activity)) }
                 .onFailure { failure ->
                     if (continuation.isActive) {
