@@ -48,6 +48,38 @@ Entries reference the commits that introduced each change.
   remove a newer job's bookkeeping.
 - Preview cache eviction no longer risks recycling a bitmap that Compose may still be drawing.
 
+### Phase 4 — local diagnostics and optional app lock
+
+- **Local crash diagnostics.** A process-wide handler writes a sanitized, bounded report to
+  private storage (`files/crash-reports/`) when HMXPDF crashes or hits an internal problem it
+  cannot recover from. Reports are de-duplicated by fingerprint, capped at 20 reports / 30 days,
+  written atomically, and stripped of document URIs, paths, e-mail addresses, token-like values
+  and long identifiers. Corrupt files are deleted instead of breaking a launch.
+- **Local-only prompt.** A fatal report is offered on the next launch; the two actions are exactly
+  `Cancel` and `Send Now`. Both stay on the device and keep the report: `Cancel` dismisses the
+  prompt and `Send Now` confirms the local save. Only Settings (or the retention limit) deletes
+  reports, so dismissing the prompt cannot destroy the diagnostic copy.
+- **Optional app lock (off by default).** AndroidX `BiometricPrompt` protects MainActivity,
+  DocumentActivity, Quick Preview and external document intents, with device-credential fallback
+  where the platform supports it. HMXPDF stores only the on/off flag; it never stores a biometric
+  or credential. The app locks as soon as its last Activity stops, so a warm process cannot reopen
+  content without authenticating; moving between its own Activities and rotating the device stay
+  unlocked. Enabling the switch locks immediately. If the device has no usable authentication, the
+  lock is skipped for that session instead of trapping the user.
+- JVM tests for the crash store/sanitizer and the app-lock state machine, plus backup exclusions
+  for `files/crash-reports/`.
+- **App-lock unlock latency and Liquid Glass lock screen** (2026-12-07, `0d4e302`, `8f0f2da`).
+  The lock screen is now a self-contained deep-dark Liquid Glass surface (layered gradient, frosted
+  panel, illuminated lock mark, translucent tinted Unlock pill) built from the existing
+  `liquidGlassPanel` / `LiquidButton` / `GlassSettings` components. It samples only its own
+  gradient, never protected content. A successful authentication now reveals content on its first
+  frame: the gate marks Home's first-visit entrance as already shown before applying the unlocked
+  state, removing the ~0.64 s staggered fade from a blank screen that used to follow the biometric
+  prompt. The Unlock action shows a busy state and cannot start a second prompt while the system
+  dialog is up. Debug builds log prompt → callback → state → first protected frame through
+  `UnlockTrace` (no user data; release builds stay silent). Status/navigation bar icons are light
+  over the dark lock surface and return to the content theme on dismissal.
+
 ## [2.1.1](https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1) — 2026-11-18
 
 Application version: `2.1.1` (`versionCode` 6). Default branch:

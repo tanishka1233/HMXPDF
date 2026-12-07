@@ -11,6 +11,9 @@
     <exclude domain="file" path="signatures/" />
     <exclude domain="file" path="office-home/" />
 
+    <!-- Local crash diagnostics are device-specific and never restored. -->
+    <exclude domain="file" path="crash-reports/" />
+
     <!-- Document metadata: recents, the mirror URI map, and per-document page bookmarks. -->
     <exclude domain="sharedpref" path="clearpdf_recents.xml" />
     <exclude domain="sharedpref" path="clearpdf_doc_mirror.xml" />

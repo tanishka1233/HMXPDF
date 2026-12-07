@@ -49,6 +49,8 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -97,7 +99,9 @@ import androidx.compose.ui.unit.sp
 import com.hmx.pdf.R
 import com.hmx.pdf.data.repository.AppSettingsManager
 import com.hmx.pdf.data.repository.SaveLocationManager
+import com.hmx.pdf.diagnostics.CrashDiagnostics
 import com.hmx.pdf.office.OfficeEngine
+import com.hmx.pdf.security.AppLockAuthenticator
 import com.hmx.pdf.ui.components.AccentIconTile
 import com.hmx.pdf.ui.components.GlassChoiceChip
 import com.hmx.pdf.ui.components.GlassDialog
@@ -124,6 +128,7 @@ import com.kyant.backdrop.backdrops.LayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings, rebuilt on the same kit the tool screens and Home use: [liquidGlassPanel] sections
@@ -164,6 +169,11 @@ fun SettingsScreen(
     var rememberRecentFiles by remember { mutableStateOf(AppSettingsManager.getRememberRecentFiles(context)) }
     var keepLocalCopies by remember { mutableStateOf(AppSettingsManager.getKeepLocalCopies(context)) }
     var quickPreview by remember { mutableStateOf(AppSettingsManager.getQuickPreviewEnabled(context)) }
+    var appLock by remember { mutableStateOf(AppSettingsManager.getAppLockEnabled(context)) }
+    var savedReports by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        savedReports = withContext(Dispatchers.IO) { CrashDiagnostics.count(context) }
+    }
     var defaultQuality by remember { mutableFloatStateOf(AppSettingsManager.getDefaultQuality(context)) }
     LaunchedEffect(defaultQuality) {
         delay(300L)
@@ -579,6 +589,28 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    SettingsDivider(isLight)
+                    SettingsSectionHeader(Icons.Rounded.Lock, stringResource(R.string.settings_security), ink, bottomPad = 8.dp)
+                    val lockAvailable = remember { AppLockAuthenticator.canAuthenticate(context) }
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Lock,
+                        title = stringResource(R.string.settings_app_lock),
+                        desc = if (lockAvailable) {
+                            stringResource(R.string.settings_app_lock_desc)
+                        } else {
+                            stringResource(R.string.settings_app_lock_unavailable)
+                        },
+                        checked = appLock,
+                        enabled = lockAvailable || appLock,
+                        onCheckedChange = { value ->
+                            if (!value || lockAvailable) {
+                                appLock = value
+                                AppSettingsManager.setAppLockEnabled(context, value)
+                            }
+                        },
+                        backdrop = backdrop
+                    )
+                    Spacer(Modifier.height(12.dp))
                     ToolPrimaryButton(
                         text = stringResource(R.string.settings_replay_onboarding),
                         onClick = onReplayOnboarding,
@@ -606,6 +638,38 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Star,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsDivider(isLight)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AccentIconTile(Icons.Rounded.BugReport, LiquidGlassColors.Teal, size = 40, iconSize = 20)
+                        Column(Modifier.weight(1f)) {
+                            BasicText(
+                                stringResource(R.string.settings_crash_reports),
+                                style = TextStyle(ink, 15.sp, FontWeight.Medium)
+                            )
+                            BasicText(
+                                stringResource(R.string.settings_crash_reports_desc, savedReports),
+                                style = TextStyle(sub, 12.sp)
+                            )
+                        }
+                        if (savedReports > 0) {
+                            ToolPrimaryButton(
+                                text = stringResource(R.string.settings_delete_reports),
+                                onClick = {
+                                    settingsScope.launch {
+                                        withContext(Dispatchers.IO) { CrashDiagnostics.clear(context) }
+                                        savedReports = 0
+                                    }
+                                },
+                                backdrop = backdrop,
+                                accent = LiquidGlassColors.Red
+                            )
+                        }
+                    }
                     BasicText(stringResource(R.string.settings_open_source), style = TextStyle(sub.copy(0.7f), 11.sp, textAlign = TextAlign.Center))
                 }
 
@@ -980,15 +1044,21 @@ private fun SettingsToggleRow(
     desc: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    backdrop: Backdrop
+    backdrop: Backdrop,
+    enabled: Boolean = true
 ) {
     val ink = ToolInk.text()
     val sub = ToolInk.secondary()
     Row(
         Modifier
             .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.45f)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onCheckedChange(!checked) }
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onCheckedChange(!checked) }
             .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -998,7 +1068,11 @@ private fun SettingsToggleRow(
             BasicText(title, style = TextStyle(ink, 15.sp, FontWeight.Medium))
             BasicText(desc, style = TextStyle(sub, 12.sp))
         }
-        LiquidToggle(selected = { checked }, onSelect = onCheckedChange, backdrop = backdrop)
+        LiquidToggle(
+            selected = { checked },
+            onSelect = { if (enabled) onCheckedChange(it) },
+            backdrop = backdrop
+        )
     }
 }
 

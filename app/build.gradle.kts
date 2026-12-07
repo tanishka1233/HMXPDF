@@ -347,6 +347,7 @@ dependencies {
     // only transitively through Google's libraries, which the F-Droid build doesn't have.
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.hmx.pdf.diagnostics.CrashDiagnostics
 import com.hmx.pdf.imageeditor.engine.ImageIo
 import com.hmx.pdf.utils.DocumentResolver
 import com.hmx.pdf.utils.UniversalDocumentConverter
@@ -157,6 +158,9 @@ class QuickPreviewViewModel(application: Application) : AndroidViewModel(applica
             if (closed || generation != loadGeneration) return
             val kind = PreviewErrors.classify(failure)
             Log.w("QuickPreview", "Preview failed for $key (${failure.javaClass.simpleName})", failure)
+            if (kind == PreviewFailureKind.OTHER) {
+                CrashDiagnostics.reportRecoverable(app, failure, "quick_preview")
+            }
             withContext(Dispatchers.Main) {
                 if (!closed && generation == loadGeneration) {
                     publishProblem(displayName, displaySize, kind, failure.message)

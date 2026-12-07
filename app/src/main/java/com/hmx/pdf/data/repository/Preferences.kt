@@ -227,6 +227,7 @@ object AppSettingsManager {
     private const val KEY_KEEP_LOCAL_COPIES = "keep_local_document_copies"
     private const val KEY_REDUCE_GLASS_MOTION = "reduce_glass_motion"
     private const val KEY_AUTO_DARK_PAGES = "auto_dark_pages"
+    internal const val KEY_APP_LOCK = "app_lock"
 
     private fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -274,6 +275,32 @@ object AppSettingsManager {
 
     fun setReduceGlassMotion(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_REDUCE_GLASS_MOTION, value).apply()
+
+    /**
+     * Optional app lock, off by default. When on, the app asks Android for the device's biometric
+     * or screen-lock credential before showing any content. HMXPDF stores only this flag; it never
+     * stores a biometric or a credential.
+     */
+    fun getAppLockEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_APP_LOCK, false)
+
+    fun setAppLockEnabled(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_APP_LOCK, value).apply()
+
+    /**
+     * Lets the app-lock gate react to the Settings switch immediately instead of waiting for the
+     * next Activity start. Enabling the lock while the app is open must lock what is on screen
+     * right away, otherwise the feature only appears to work after a restart.
+     */
+    fun registerAppLockListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) = prefs(context).registerOnSharedPreferenceChangeListener(listener)
+
+    fun unregisterAppLockListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) = prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
 
     // Optional user-picked background image (content URI). Null = use the built-in wallpaper.
     fun getCustomWallpaper(context: Context): String? =

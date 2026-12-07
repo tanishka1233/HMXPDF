@@ -1149,4 +1149,27 @@
     <string name="quick_preview_save_failed">Couldn\'t save a copy</string>
     <string name="quick_preview_share_unavailable">No app can share this file</string>
     <string name="quick_preview_open_failed">The full viewer couldn\'t open this file</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">Diagnostic report</string>
+    <string name="crash_report_fatal_body">HMXPDF closed unexpectedly last time. You can keep a diagnostic report in private app storage on this device.</string>
+    <string name="crash_report_recoverable_body">Something went wrong in %1$s. You can keep a diagnostic report in private app storage on this device.</string>
+    <string name="crash_report_local_only">Nothing is uploaded. The report stays on this device and can be deleted in Settings.</string>
+    <string name="crash_report_cancel">Cancel</string>
+    <string name="crash_report_send_now">Send Now</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">Security</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_desc">Ask for your fingerprint or screen lock when HMXPDF opens.</string>
+    <string name="settings_app_lock_unavailable">Set up a fingerprint or screen lock on this device first.</string>
+    <string name="app_lock_title">HMXPDF is locked</string>
+    <string name="app_lock_body">Unlock to view your documents.</string>
+    <string name="app_lock_unlock">Unlock</string>
+    <string name="app_lock_unavailable">Authentication is unavailable. App lock was skipped for this session.</string>
+    <string name="app_lock_prompt_title">Unlock HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">Confirm it is you to open your documents</string>
+    <string name="settings_crash_reports">Crash reports</string>
+    <string name="settings_crash_reports_desc">%1$d saved on this device. Never uploaded.</string>
+    <string name="settings_delete_reports">Delete</string>
 </resources>

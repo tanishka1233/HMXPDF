@@ -1151,4 +1151,27 @@
     <string name="quick_preview_save_failed">Impossibile salvare una copia</string>
     <string name="quick_preview_share_unavailable">Nessuna app può condividere questo file</string>
     <string name="quick_preview_open_failed">Il visualizzatore completo non è riuscito ad aprire il file</string>
+
+    <!-- Phase 4: local-only crash diagnostics -->
+    <string name="crash_report_title">Rapporto diagnostico</string>
+    <string name="crash_report_fatal_body">HMXPDF si è chiuso inaspettatamente l\'ultima volta. Puoi conservare un rapporto diagnostico nella memoria privata dell\'app su questo dispositivo.</string>
+    <string name="crash_report_recoverable_body">Si è verificato un problema in %1$s. Puoi conservare un rapporto diagnostico nella memoria privata dell\'app su questo dispositivo.</string>
+    <string name="crash_report_local_only">Niente viene caricato. Il rapporto resta su questo dispositivo e può essere eliminato nelle Impostazioni.</string>
+    <string name="crash_report_cancel">Annulla</string>
+    <string name="crash_report_send_now">Invia ora</string>
+
+    <!-- Phase 4: optional app lock -->
+    <string name="settings_security">Sicurezza</string>
+    <string name="settings_app_lock">Blocco app</string>
+    <string name="settings_app_lock_desc">Chiedi l\'impronta o il blocco schermo all\'apertura di HMXPDF.</string>
+    <string name="settings_app_lock_unavailable">Configura prima un\'impronta o un blocco schermo su questo dispositivo.</string>
+    <string name="app_lock_title">HMXPDF è bloccata</string>
+    <string name="app_lock_body">Sblocca per visualizzare i tuoi documenti.</string>
+    <string name="app_lock_unlock">Sblocca</string>
+    <string name="app_lock_unavailable">L\'autenticazione non è disponibile. Il blocco app è stato saltato per questa sessione.</string>
+    <string name="app_lock_prompt_title">Sblocca HMXPDF</string>
+    <string name="app_lock_prompt_subtitle">Conferma che sei tu per aprire i tuoi documenti</string>
+    <string name="settings_crash_reports">Rapporti sugli arresti anomali</string>
+    <string name="settings_crash_reports_desc">Ne sono salvati %1$d su questo dispositivo. Mai caricati.</string>
+    <string name="settings_delete_reports">Elimina</string>
 </resources>
