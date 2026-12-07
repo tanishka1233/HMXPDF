@@ -1,6 +1,7 @@
 package com.hmx.pdf.preview
 
 import android.content.Intent
+import com.hmx.pdf.utils.DocumentResolver
 import java.util.Locale
 
 /**
@@ -44,13 +45,9 @@ object PreviewIntentParser {
         return PreviewIntentResult.Accepted(
             PreviewRequest(
                 uri = raw,
-                mimeType = mimeType?.trim()?.takeIf {
-                    it.isNotEmpty() &&
-                        it != "*/*" &&
-                        // A generic type says nothing about the file; the resolved display name is
-                        // a better source and the full viewer should not reject the hand-off over it.
-                        !it.equals("application/octet-stream", ignoreCase = true)
-                },
+                // A generic transport type says nothing about the file; the shared resolver drops
+                // it here so the preview and the full viewer make the same decision.
+                mimeType = DocumentResolver.normalizeMimeType(mimeType),
                 nameHint = PreviewUri.nameHint(raw),
                 sourceAction = action,
                 itemCount = count
@@ -95,12 +92,5 @@ object PreviewUri {
         java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
     }.getOrDefault(raw)
 
-    fun extensionOf(name: String?): String? {
-        val n = name?.trim() ?: return null
-        val dot = n.lastIndexOf('.')
-        // A leading dot means a hidden name with no extension, not a real suffix.
-        if (dot <= 0 || dot == n.lastIndex) return null
-        val ext = n.substring(dot + 1).lowercase(Locale.US)
-        return ext.takeIf { it.length in 1..8 && it.all(Char::isLetterOrDigit) }
-    }
+    fun extensionOf(name: String?): String? = DocumentResolver.extensionOf(name)
 }

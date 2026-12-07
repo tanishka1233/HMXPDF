@@ -14,36 +14,17 @@ enum class DocKind { Pdf, Word, Excel, Ppt, Image, Other }
  * URI has no useful suffix. The MIME fallback matters for external opens: many file managers hand
  * over opaque content URIs such as `content://.../document/1234`, so the sender's MIME type is the
  * only way to route a DOCX/XLSX/image correctly without querying the provider before first frame.
+ *
+ * This is now a thin view over [DocumentResolver], so the UI family and every open route agree on
+ * one precedence policy (extension first, MIME only when the extension says nothing).
  */
-fun docKindOf(fileName: String?, mimeType: String? = null): DocKind {
-    val n = (fileName ?: "").lowercase().trim()
-    val byName = when {
-        n.endsWith(".pdf") -> DocKind.Pdf
-        n.endsWith(".docx") || n.endsWith(".doc") || n.endsWith(".odt") || n.endsWith(".rtf") -> DocKind.Word
-        n.endsWith(".xlsx") || n.endsWith(".xls") -> DocKind.Excel
-        n.endsWith(".pptx") || n.endsWith(".ppt") -> DocKind.Ppt
-        n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") ||
-            n.endsWith(".webp") || n.endsWith(".bmp") || n.endsWith(".heic") -> DocKind.Image
-        else -> DocKind.Other
-    }
-    if (byName != DocKind.Other) return byName
-    return when {
-        mimeType == null -> DocKind.Other
-        mimeType == "application/pdf" -> DocKind.Pdf
-        mimeType.contains("word", ignoreCase = true) ||
-            mimeType.contains("opendocument.text", ignoreCase = true) ||
-            mimeType.startsWith("text/", ignoreCase = true) -> DocKind.Word
-        mimeType.contains("excel", ignoreCase = true) ||
-            mimeType.contains("spreadsheet", ignoreCase = true) -> DocKind.Excel
-        mimeType.contains("presentation", ignoreCase = true) -> DocKind.Ppt
-        mimeType.startsWith("image/", ignoreCase = true) -> DocKind.Image
-        else -> DocKind.Other
-    }
-}
+fun docKindOf(fileName: String?, mimeType: String? = null): DocKind =
+    DocumentResolver.resolve(
+        DocumentOpenRequest(uri = "", mimeType = mimeType, nameHint = fileName)
+    ).docKind
 
 /** Whether this is the editable Word format, which uses the DOCX editor instead of the PDF path. */
 fun isDocxDocument(fileName: String?, mimeType: String?): Boolean =
-    mimeType?.trim()?.equals(
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ignoreCase = true
-    ) == true || (fileName ?: "").lowercase().trim().endsWith(".docx")
+    DocumentResolver.resolve(
+        DocumentOpenRequest(uri = "", mimeType = mimeType, nameHint = fileName)
+    ).format == DocumentFormat.DOCX

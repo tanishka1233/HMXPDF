@@ -104,12 +104,13 @@ Other app (VIEW / SEND / SEND_MULTIPLE)
         │
         ▼
 QuickPreviewActivity (exported, translucent, taskAffinity="")
-        │  parse intent → PreviewRequest
+        │  parse intent → PreviewRequest (= DocumentOpenRequest)
         │  if preview disabled → forward to DocumentActivity
         ▼
 QuickPreviewViewModel.load()
         │  takePersistableUriPermission (best effort)
         │  resolve name/size/MIME
+        │  DocumentResolver.resolve(...) → one format/route/status
         │  classify: PDF | IMAGE | TEXT | OFFICE | UNSUPPORTED
         │
         ├─ PDF    → PdfViewerImpl (PdfRenderer) → first page + page sizes
@@ -129,6 +130,11 @@ PreviewState.Ready → QuickPreviewScreen (multi-page lazy renderer)
 
 Quick Preview also records the document into Recent Files via `QuickPreviewRecents`, using the
 same `RecentFilesManager` as a normal open.
+
+`utils/DocumentResolver` is the single source of truth for extension/MIME classification.
+`PreviewKindResolver`, `PreviewIntentParser`, `UniversalDocumentConverter`, `MainActivity` and
+the navigation graph all consume a `DocumentOpenRequest`; the precedence policy and deliberate
+behaviour corrections are documented in [`../DOCUMENT_OPENING.md`](../DOCUMENT_OPENING.md).
 
 ## 7. PDF stack (`pdf-core`)
 

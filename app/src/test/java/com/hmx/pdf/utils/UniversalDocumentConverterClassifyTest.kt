@@ -45,11 +45,12 @@ class UniversalDocumentConverterClassifyTest {
     }
 
     @Test
-    fun ignored_prefixes_do_not_shadow_explicit_names() {
-        // image/png MIME + .zip name resolves to IMAGE (mime wins), text/plain + .zip resolves
-        // to TEXT; only unmatched pairs are rejected.
-        assertEquals(UniversalDocumentConverter.SourceKind.TEXT,
-            UniversalDocumentConverter.classifySource("odd.zip", "text/plain"))
+    fun a_known_archive_extension_is_not_reclassified_by_a_mislabelled_mime() {
+        // Phase 3 made the extension authoritative. A .zip named as text/plain used to be rendered
+        // as garbage text; it is now rejected exactly like every other archive.
+        assertNull(UniversalDocumentConverter.classifySource("odd.zip", "text/plain"))
+        assertEquals(UniversalDocumentConverter.SourceKind.IMAGE,
+            UniversalDocumentConverter.classifySource("photo.jpg", "application/pdf"))
     }
 
     @Test

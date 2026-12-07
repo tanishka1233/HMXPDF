@@ -9,6 +9,11 @@ Entries reference the commits that introduced each change.
 
 ### Added
 
+- `DocumentOpenRequest` / `DocumentResolver`: one pure-JVM open contract that classifies a
+  document from its extension and MIME type and returns one format, viewer route and support
+  state for Quick Preview, the full viewer, the converter and Recents.
+- JVM `DocumentResolverTest` covering agreeing, conflicting, missing, generic, unknown,
+  unsupported and existing document-opening metadata.
 - Quick Preview device instrumentation suite: `file://` and FileProvider `content://` loads, a
   non-seekable provider fallback, a password-protected PDF, activity recreation, memory-pressure
   eviction, Back-to-caller and the Open hand-off.
@@ -18,6 +23,12 @@ Entries reference the commits that introduced each change.
 
 ### Changed
 
+- Document classification now uses one deterministic policy: a concrete extension wins, MIME
+  fills only opaque or unknown names, generic `*/*`/`application/octet-stream` metadata is
+  ignored, and contradictions are exposed instead of silently guessed.
+- `PreviewKindResolver`, `PreviewIntentParser`, `UniversalDocumentConverter.classifySource`,
+  viewer routing, `MainActivity` and Quick Preview all delegate to the shared resolver; the old
+  `docKindOf`/`isDocxDocument` helpers remain as compatibility views over it.
 - Quick Preview enforces explicit cache limits (`MAX_CACHED_PAGES`, `MAX_CACHE_BYTES`) independently
   of the viewer while always keeping visible pages.
 - `QuickPreviewActivity.onTrimMemory` now forwards process memory pressure to the preview cache,
@@ -27,6 +38,10 @@ Entries reference the commits that introduced each change.
 
 ### Fixed
 
+- A concrete extension and a conflicting MIME type can no longer send one document to different
+  viewers: `.jpg`/`.docx`/`.pdf` conflicts now follow the extension everywhere, and known archives
+  such as `.zip` are rejected instead of becoming garbage text PDFs.
+- A `.docx` handed over with a PDF MIME now opens in the DOCX editor rather than the PDF path.
 - Slow image and text loads now honour the load generation and cannot overwrite a newer preview.
 - A page render that finishes after a trim or viewport change can no longer republish an evicted
   page; a cancelled render recycles any bitmap it had already produced, and an older job cannot

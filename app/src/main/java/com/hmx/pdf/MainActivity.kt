@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.hmx.pdf.ui.DocsApp
+import com.hmx.pdf.utils.DocumentOpenRequest
+import com.hmx.pdf.utils.DocumentResolver
+import com.hmx.pdf.utils.DocumentRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,7 +97,12 @@ open class MainActivity : ComponentActivity() {
                 }
             }
             else -> null
-        }?.takeIf { uri -> isSupportedDocumentIntent(intent?.type, uri.toString()) }
+        }?.takeIf { uri ->
+            // A document window is only ever launched by HMXPDF itself (Quick Preview's Open
+            // action forwards even a file the preview could not draw), so let it reach the viewer
+            // and show its honest error. The exported entry point still uses the gate below.
+            isDocumentWindow || isSupportedDocumentIntent(intent?.type, uri.toString())
+        }
 
         // Route an incoming document by its kind: spreadsheets → interactive grid, images → image
         // editor, .docx → the Word editor, everything else → the PDF viewer. Use the intent MIME
@@ -104,16 +112,21 @@ open class MainActivity : ComponentActivity() {
         // an opaque content id never becomes the document name in the viewer or Recents.
         val incomingName = intent?.getStringExtra(Intent.EXTRA_TITLE)?.takeIf { it.isNotBlank() }
             ?: incomingPdfUri?.lastPathSegment
-        val incomingKind = if (incomingPdfUri != null) {
-            com.hmx.pdf.utils.docKindOf(incomingName, intent?.type)
+        val incomingRoute = if (incomingPdfUri != null) {
+            DocumentResolver.resolve(
+                DocumentOpenRequest(
+                    uri = incomingPdfUri.toString(),
+                    mimeType = intent?.type,
+                    nameHint = incomingName
+                )
+            ).route
         } else null
         val effectiveRoute = if (incomingPdfUri != null) {
-            when (incomingKind) {
-                com.hmx.pdf.utils.DocKind.Excel -> "spreadsheet"
-                com.hmx.pdf.utils.DocKind.Image -> "image_editor"
-                com.hmx.pdf.utils.DocKind.Word ->
-                    if (com.hmx.pdf.utils.isDocxDocument(incomingName, intent?.type)) "docx_editor" else "pdf_viewer"
-                else -> "pdf_viewer"
+            when (incomingRoute) {
+                DocumentRoute.SPREADSHEET_VIEWER -> "spreadsheet"
+                DocumentRoute.IMAGE_EDITOR -> "image_editor"
+                DocumentRoute.DOCX_EDITOR -> "docx_editor"
+                DocumentRoute.PDF_VIEWER, null -> "pdf_viewer"
             }
         } else shortcutRoute
 
@@ -165,26 +178,16 @@ open class MainActivity : ComponentActivity() {
     }.getOrNull() ?: uri.lastPathSegment
 
     private fun isSupportedDocumentIntent(mimeType: String?, uriString: String): Boolean {
-        val lower = uriString.lowercase()
-        val supportedExtension = listOf(
-            ".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".csv", ".txt", ".rtf",
-            ".odt", ".ods", ".odp", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".heic"
-        ).any(lower::contains)
-        return mimeType == null ||
-            mimeType == "application/pdf" ||
-            mimeType == "application/rtf" ||
-            mimeType == "application/vnd.ms-powerpoint" ||
-            mimeType == "application/vnd.oasis.opendocument.text" ||
-            mimeType == "application/vnd.oasis.opendocument.spreadsheet" ||
-            mimeType == "application/vnd.oasis.opendocument.presentation" ||
-            mimeType?.startsWith("image/") == true ||
-            mimeType?.startsWith("text/") == true ||
-            mimeType?.contains("word", ignoreCase = true) == true ||
-            mimeType?.contains("excel", ignoreCase = true) == true ||
-            mimeType?.contains("spreadsheet", ignoreCase = true) == true ||
-            mimeType?.contains("presentation", ignoreCase = true) == true ||
-            mimeType?.contains("opendocument", ignoreCase = true) == true ||
-            supportedExtension
+        // Preserve the long-standing typeless hand-off: when the sender supplies no MIME, let the
+        // viewer resolve the document rather than dropping the open on Home.
+        if (mimeType == null) return true
+        return DocumentResolver.resolve(
+            DocumentOpenRequest(
+                uri = uriString,
+                mimeType = mimeType,
+                nameHint = uriString.substringAfterLast('/')
+            )
+        ).isSupported
     }
 
 }

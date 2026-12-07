@@ -129,6 +129,9 @@ kind/MIME/extension. A single `DocumentOpenRequest`/resolver would reduce diverg
 - Existing JVM tests pass; new tests cover extension/MIME conflicts.
 - No user-visible behaviour change except more consistent handling.
 
+**Status:** implemented in Phase 3 on `feature/hmxpdf-phase3-document-open-contract`; see
+`PHASE_3_IMPLEMENTATION_REPORT.md` and `../DOCUMENT_OPENING.md`. Not merged yet.
+
 ### R7. Add an on-device crash report file
 
 **Why:** Users cannot report a crash without a log; an on-device report improves support without

@@ -1,25 +1,19 @@
 package com.hmx.pdf.preview
 
-import com.hmx.pdf.utils.DocKind
-import com.hmx.pdf.utils.docKindOf
+import com.hmx.pdf.utils.DocumentFormat
+import com.hmx.pdf.utils.DocumentOpenRequest
+import com.hmx.pdf.utils.DocumentResolver
+import com.hmx.pdf.utils.ResolvedDocument
 import java.util.Locale
 
 /**
  * A document another app handed to HMXPDF, normalised before anything Android-specific happens.
  *
- * Kept as plain strings so intent parsing, name sanitising and error mapping can be unit-tested on
- * the JVM (this project's unit tests run without Robolectric).
+ * This is the preview's name for the shared [DocumentOpenRequest]; keeping the alias means callers
+ * and tests did not need a flag-day rename while the classification itself moved to
+ * [DocumentResolver].
  */
-data class PreviewRequest(
-    /** The original `content://` or `file://` address, kept verbatim. */
-    val uri: String,
-    val mimeType: String?,
-    /** A best-effort name from the URI itself. The provider's DISPLAY_NAME wins when available. */
-    val nameHint: String?,
-    val sourceAction: String?,
-    /** 1 for VIEW/SEND; the number of streams for SEND_MULTIPLE. */
-    val itemCount: Int = 1
-)
+typealias PreviewRequest = DocumentOpenRequest
 
 enum class PreviewRejection { NO_URI, EMPTY_URI, UNSUPPORTED_SCHEME }
 
@@ -32,50 +26,37 @@ sealed interface PreviewIntentResult {
 enum class PreviewKind { PDF, IMAGE, TEXT, OFFICE, UNSUPPORTED }
 
 object PreviewKindResolver {
-    private val imageExtensions = arrayOf(
-        ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".heic"
-    )
-    private val textExtensions = arrayOf(".txt", ".csv", ".md", ".log")
+
+    /** Classify a name/MIME pair through the same resolver the viewer and converter use. */
+    fun resolve(name: String?, mimeType: String?): ResolvedDocument =
+        DocumentResolver.resolve(
+            DocumentOpenRequest(uri = "", mimeType = mimeType, nameHint = name)
+        )
+
+    fun kindOf(name: String?, mimeType: String?): PreviewKind =
+        kindOf(resolve(name, mimeType))
 
     /**
-     * Formats the built-in converter renders, plus the ODF/legacy formats the optional Office
-     * engine can convert. When the engine is absent those still resolve to OFFICE and then fail
-     * honestly (UnsupportedDocumentException → "Preview not available"), never as fake text.
+     * What the card can draw for an already-resolved request. Office packages the optional engine
+     * may handle stay OFFICE and then fail honestly when the engine is absent; they are never
+     * downgraded to fake text.
      */
-    private val officeExtensions = arrayOf(
-        ".docx", ".docm", ".dotx", ".dotm", ".doc", ".dot",
-        ".odt", ".ott", ".rtf",
-        ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm", ".xls", ".xlt",
-        ".ods", ".ots",
-        ".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm", ".ppt", ".pps", ".pot",
-        ".odp", ".otp"
-    )
-
-    private fun isOfficeMime(mime: String): Boolean =
-        mime == "application/rtf" ||
-            mime == "application/msword" ||
-            mime == "application/vnd.ms-excel" ||
-            mime == "application/vnd.ms-powerpoint" ||
-            mime.contains("wordprocessingml") ||
-            mime.contains("spreadsheetml") ||
-            mime.contains("presentationml") ||
-            mime.contains("opendocument.text") ||
-            mime.contains("opendocument.spreadsheet") ||
-            mime.contains("opendocument.presentation")
-
-    fun kindOf(name: String?, mimeType: String?): PreviewKind {
-        val n = (name ?: "").lowercase(Locale.US).trim()
-        val m = (mimeType ?: "").lowercase(Locale.US).trim()
-        if (n.endsWith(".pdf") || m == "application/pdf") return PreviewKind.PDF
-        if (imageExtensions.any { n.endsWith(it) } || m.startsWith("image/")) return PreviewKind.IMAGE
-        if (officeExtensions.any { n.endsWith(it) } || isOfficeMime(m)) return PreviewKind.OFFICE
-        if (textExtensions.any { n.endsWith(it) } || m.startsWith("text/")) return PreviewKind.TEXT
-        return when (docKindOf(name, mimeType)) {
-            DocKind.Pdf -> PreviewKind.PDF
-            DocKind.Image -> PreviewKind.IMAGE
-            DocKind.Word, DocKind.Excel, DocKind.Ppt -> PreviewKind.OFFICE
-            DocKind.Other -> PreviewKind.UNSUPPORTED
-        }
+    fun kindOf(resolved: ResolvedDocument): PreviewKind = when (resolved.format) {
+        null -> PreviewKind.UNSUPPORTED
+        DocumentFormat.PDF -> PreviewKind.PDF
+        DocumentFormat.IMAGE -> PreviewKind.IMAGE
+        DocumentFormat.TEXT -> PreviewKind.TEXT
+        DocumentFormat.DOCX,
+        DocumentFormat.DOC,
+        DocumentFormat.ODT,
+        DocumentFormat.RTF,
+        DocumentFormat.WORD_OTHER,
+        DocumentFormat.XLSX,
+        DocumentFormat.XLS,
+        DocumentFormat.EXCEL_OTHER,
+        DocumentFormat.PPTX,
+        DocumentFormat.PPT,
+        DocumentFormat.PRESENTATION_OTHER -> PreviewKind.OFFICE
     }
 }
 
