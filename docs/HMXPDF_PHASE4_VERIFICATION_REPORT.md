@@ -300,12 +300,16 @@ items above are marked "code review" wherever they appear in this report.
 ## 10. Follow-up: app-lock unlock latency and Liquid Glass redesign
 
 **Date:** 2026-12-07
-**Commits:** `0d4e30248bad86b6acb5139975cb347766e75173` (redesign + first-frame fix) and
-`8f0f2da2e41a50d32015e4b80e8274caf007e14f` (Compose `remember` lint fix).
-**CI run:** [Android build #47793088658](https://github.com/tanishka1233/HMXPDF/actions/runs/47793088658)
-on `feature/hmxpdf-phase4-crash-diagnostics-app-lock` at `8f0f2da`, dispatched with
+**Commits:** `0d4e30248bad86b6acb5139975cb347766e75173` (redesign + first-frame fix),
+`8f0f2da2e41a50d32015e4b80e8274caf007e14f` (Compose `remember` lint fix) and
+`be9487f` (this documentation).
+**CI runs:** [Android build #47793088658](https://github.com/tanishka1233/HMXPDF/actions/runs/47793088658)
+at `8f0f2da` (the code state) and
+[#47794667096](https://github.com/tanishka1233/HMXPDF/actions/runs/47794667096) at `be9487f`
+(including the documentation below), both on
+`feature/hmxpdf-phase4-crash-diagnostics-app-lock`, dispatched with
 `build_signed_release=false`. **Result:** success — JVM unit tests, Android lint, debug APK,
-instrumentation APK compilation and the release guard all passed. An earlier run
+instrumentation APK compilation and the release guard all passed in both runs. An earlier run
 ([#47791862183](https://github.com/tanishka1233/HMXPDF/actions/runs/47791862183)) failed only at
 lint because `remember { GlassSettings.load(context) }` returns `Unit`; `8f0f2da` returns the
 Boolean sentinel `DocsApp` already uses.
