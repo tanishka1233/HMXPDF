@@ -2,12 +2,15 @@
 
 ## Verdict
 
-**Implemented on a feature branch; CI verification pending.** The branch is intentionally **not**
-merged into the default branch and no release artifact, tag or issue was produced.
+**Implemented and CI-verified on a feature branch; not merged.** The branch is intentionally
+**not** merged into the default branch and no release artifact, tag or issue was produced.
 
 - Branch: `feature/hmxpdf-phase4-crash-diagnostics-app-lock`
+- Verified code commit: `ba36eae` (adds the missing translations on top of `0c98e63`)
 - Base: `b27adb0f757d1f5cb2c5dcebd6b219a8d9108c8b` (verified Phase 3 merge on
   `release/hmxpdf-2.1.1-build`)
+- CI run: <https://github.com/tanishka1233/HMXPDF/actions/runs/47762796951>
+  (`workflow_dispatch`, `build_signed_release=false`) — `build` and `release-guard` both passed.
 - Scope: R7 local crash diagnostics, R8 optional app lock, tests and documentation.
 
 ## R7 — local crash diagnostics
@@ -91,16 +94,21 @@ JVM tests added:
 
 | Check | Status |
 | --- | --- |
-| JVM unit tests (`testPlayDebugUnitTest`) | Local pre-check: 16/16 passed; CI pending |
-| Android lint (`lintPlayDebug`) | Pending CI |
-| Debug compilation (`assemblePlayDebug`) | Pending CI |
-| Instrumentation APK compilation (`assemblePlayDebugAndroidTest`) | Pending CI |
-| Release guard | Pending CI |
+| JVM unit tests (`testPlayDebugUnitTest`, `:pdf-core:test`, `:ocr-core:test`) | **Passed** in CI run 47762796951 |
+| Android lint (`lintPlayDebug`) | **Passed** in CI run 47762796951 |
+| Debug compilation (`assemblePlayDebug`) | **Passed** in CI run 47762796951 |
+| Instrumentation APK compilation (`assemblePlayDebugAndroidTest`) | **Passed** in CI run 47762796951 |
+| Release guard | **Passed** in CI run 47762796951 |
 | On-device / cloud device execution | **Skipped** — no cloud credentials configured; not a pass |
 
-The local JVM pre-check compiled the pure-JVM diagnostics and app-lock sources plus their tests with
-the Kotlin compiler and ran them through JUnit 4.13.2 (`OK (16 tests)`). It is not a substitute for
-the CI run on the project's pinned Kotlin/AGP toolchain.
+An earlier run of the same workflow (`47759108416`) failed only on lint `MissingTranslation` for the
+19 new user-facing strings; `ba36eae` adds the `ar/es/it/pt/ru` translations (and the `pt-BR`
+overlay) and the re-run passed. The local JVM pre-check also compiled the pure-JVM diagnostics and
+app-lock sources plus their tests with the Kotlin compiler and ran them through JUnit 4.13.2
+(`OK (16 tests)`).
+
+This report-only commit follows the verified code commit; the feature branch is not merged, and no
+device/cloud execution was performed.
 
 
 ## Explicit non-goals
