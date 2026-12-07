@@ -122,7 +122,10 @@ fun AppLockGate(
     // DocsApp normally loads the user's Liquid Glass tuning, but it is not composed while locked.
     // Loading it here lets the lock screen honour the same blur/tint/highlight settings. The call is
     // idempotent and only reads a handful of floats on the main thread.
-    remember(context) { GlassSettings.load(context) }
+    remember(context) {
+        GlassSettings.load(context)
+        true
+    }
 
     // Keep the process-level session in step with every Activity's lifecycle. The setting is
     // re-read on each ON_START and watched live, so turning the lock on takes effect immediately
