@@ -50,6 +50,9 @@ Entries reference the commits that introduced each change.
 
 ### Phase 4 — local diagnostics and optional app lock
 
+Integrated into the real default branch `release/hmxpdf-2.1.1-build` through PR #1 with a normal
+merge commit (`6b687e9`, parents `b27adb0` + `a962e4e`); the twelve Phase 4 commits are preserved.
+
 - **Local crash diagnostics.** A process-wide handler writes a sanitized, bounded report to
   private storage (`files/crash-reports/`) when HMXPDF crashes or hits an internal problem it
   cannot recover from. Reports are de-duplicated by fingerprint, capped at 20 reports / 30 days,
@@ -79,6 +82,27 @@ Entries reference the commits that introduced each change.
   dialog is up. Debug builds log prompt → callback → state → first protected frame through
   `UnlockTrace` (no user data; release builds stay silent). Status/navigation bar icons are light
   over the dark lock surface and return to the content theme on dismissal.
+
+### Phase 5 — UI code modularization
+
+Source organization only; no visual, spacing, colour, typography, icon, animation, navigation or
+behaviour change, and no new dependency or module.
+
+- `HomeScreen.kt` (1 388 → 629 lines) is split into `HomeHero.kt`, `HomeLaunchpad.kt`,
+  `HomeRecentsMenu.kt`, `HomeRecentRow.kt`, `HomeStyle.kt` and `HomeFormatters.kt`
+  (`3d1a67c`).
+- `QuickPreviewScreen.kt` (919 → 470 lines) is split into `PreviewPageList.kt`,
+  `PreviewHeader.kt`, `PreviewChrome.kt`, `PreviewBodies.kt` and `PreviewVisuals.kt`
+  (`cb07966`).
+- `SettingsScreen.kt` (1 126 → 724 lines) is split into `SettingsComponents.kt`,
+  `SettingsGlassTuning.kt` and `SettingsCredits.kt` (`a3541d2`).
+- The duplicated Sour Gummy family definition in Home and the app lock is replaced by one
+  `BrandFontFamily` token in `ui/theme/HmxTypography.kt`; the rendered font is unchanged.
+- Every area compiled in the cloud Android workflow (JVM tests, lint, debug APK, instrumentation
+  APK compilation, release guard): runs `47832746873`, `47840423533`, `47842873236`.
+- Phase 5 is **not** merged, tagged or released. Device visual, biometric/PIN, rotation,
+  process-death and external-intent checks were not performed and are recorded as open items in
+  `docs/HMXPDF_PHASE5_IMPLEMENTATION_REPORT.md`.
 
 ## [2.1.1](https://github.com/tanishka1233/HMXPDF/releases/tag/v2.1.1) — 2026-11-18
 

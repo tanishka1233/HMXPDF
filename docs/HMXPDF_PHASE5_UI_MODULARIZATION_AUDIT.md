@@ -103,10 +103,10 @@ specs and content padding are unchanged.
 | Target file | Contents moved from `QuickPreviewScreen.kt` |
 | --- | --- |
 | `PreviewPageList.kt` | `PagedPreviewBody`, `PreviewPage` |
-| `PreviewHeader.kt` | `Header`, `TypeGlyph` |
+| `PreviewHeader.kt` | `Header` |
 | `PreviewChrome.kt` | `PreviewMenu`, `MenuRow`, `FloatingOpenAction` |
 | `PreviewBodies.kt` | `LoadingBody`, `TextBody`, `ProblemBody` |
-| `PreviewVisuals.kt` | `Glyph`, `glyphFor`, `typeLabelFor`, `metaLine`, `BitmapLuminance` |
+| `PreviewVisuals.kt` | `TypeGlyph`, `Glyph`, `glyphFor`, `typeLabelFor`, `metaLine`, `BitmapLuminance` |
 
 `QuickPreviewScreen.kt` keeps the enter/exit animation, glass state, drag-to-dismiss, zoom gesture
 hand-off and the composition of header, body and floating action.
