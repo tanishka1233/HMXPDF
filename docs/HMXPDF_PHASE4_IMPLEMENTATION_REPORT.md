@@ -112,6 +112,12 @@ app-lock sources plus their tests with the Kotlin compiler and ran them through 
 This report-only commit follows the verified code commit; the feature branch is not merged, and no
 device/cloud execution was performed.
 
+An independent verification pass later found and fixed two behavioural defects (`Cancel` deleting
+the only saved crash report, and a 30-second app-lock grace period that allowed a warm process to
+reopen content without authenticating), added a DEBUG-only controlled crash trigger, and re-ran CI
+successfully. See `docs/HMXPDF_PHASE4_VERIFICATION_REPORT.md` for the current evidence and the
+device-testing limitation.
+
 
 ## Explicit non-goals
 
