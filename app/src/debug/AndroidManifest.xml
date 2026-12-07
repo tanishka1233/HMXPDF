@@ -3,6 +3,15 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <!-- Debug-only controlled crash fixture. The class is compiled from src/debug only, so
+             neither it nor this entry can appear in a release APK. Launch it from adb; it has no
+             intent filter and is never shown in the launcher. -->
+        <activity
+            android:name=".debug.CrashTestActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            tools:ignore="ExportedActivity" />
+
         <!-- Debug-only fixture for Quick Preview instrumentation tests. Never part of a release. -->
         <provider
             android:name="com.hmx.pdf.NonSeekablePdfProvider"
