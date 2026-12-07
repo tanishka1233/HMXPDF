@@ -54,8 +54,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -70,6 +68,7 @@ import com.hmx.pdf.data.repository.AppSettingsManager
 import com.hmx.pdf.ui.components.GlassSettings
 import com.hmx.pdf.ui.components.LiquidButton
 import com.hmx.pdf.ui.components.liquidGlassPanel
+import com.hmx.pdf.ui.theme.BrandFontFamily
 import com.hmx.pdf.ui.theme.LiquidGlassColors
 import com.hmx.pdf.ui.theme.LocalIsDarkMode
 import com.hmx.pdf.ui.theme.LocalReducedGlassMotion
@@ -77,12 +76,6 @@ import com.hmx.pdf.ui.utils.TabEntranceState
 import com.hmx.pdf.ui.utils.rememberUISensor
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-
-/** The Home hero's display face, reused for the lock screen's small brand wordmark. */
-private val LockBrandFont = FontFamily(
-    Font(R.font.sour_gummy_regular, FontWeight.Normal),
-    Font(R.font.sour_gummy_bold, FontWeight.Bold)
-)
 
 /**
  * Optional app lock. Wrap the real content of every entry Activity with this gate:
@@ -395,7 +388,7 @@ private fun LockScreen(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 3.sp,
-                            fontFamily = LockBrandFont,
+                            fontFamily = BrandFontFamily,
                             textAlign = TextAlign.Center
                         )
                     )
