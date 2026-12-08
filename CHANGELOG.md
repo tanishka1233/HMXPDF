@@ -9,6 +9,14 @@ Entries reference the commits that introduced each change.
 
 ### Added
 
+- **Phase 6 advanced PDF tools** (`feature/hmxpdf-phase6-advanced-pdf`): CMS signature integrity
+  and certificate-trust reporting, static accessibility findings with safe metadata repair,
+  fail-closed true redaction, and PDF text insertion/editing. A Liquid Glass document inspector
+  surfaces signatures, accessibility and redaction; all shipped locales include inspector strings.
+  Generated-PDF JVM tests cover the core byte behavior. Cloud Android workflow `48044420118` passed
+  tests, lint, debug APK and instrumentation APK compilation at `9c270d1`; no device execution,
+  merge, release or APK publication is claimed. Details and limits:
+  `docs/HMXPDF_PHASE6_IMPLEMENTATION_REPORT.md`.
 - `DocumentOpenRequest` / `DocumentResolver`: one pure-JVM open contract that classifies a
   document from its extension and MIME type and returns one format, viewer route and support
   state for Quick Preview, the full viewer, the converter and Recents.
