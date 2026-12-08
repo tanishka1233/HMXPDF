@@ -55,8 +55,8 @@ class PdfSignatureVerifierTest {
     private fun signPdf(bytes: ByteArray, keys: java.security.KeyPair, certificate: X509Certificate): ByteArray {
         val doc = PDDocument.load(bytes)
         val signature = PDSignature().apply {
-            filter = PDSignature.FILTER_ADOBE_PPKLITE
-            subFilter = PDSignature.SUBFILTER_ADBE_PKCS7_DETACHED
+            setFilter(PDSignature.FILTER_ADOBE_PPKLITE)
+            setSubFilter(PDSignature.SUBFILTER_ADBE_PKCS7_DETACHED)
             name = "HMXPDF Test Signer"
             reason = "Unit test"
             location = "Test suite"

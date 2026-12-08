@@ -229,8 +229,8 @@ private fun AccessibilityTab(
             )
             Spacer(Modifier.width(8.dp))
             Column {
-                if (finding.pageIndex != null) {
-                    Label(stringResource(R.string.inspector_page_n, finding.pageIndex + 1), soft)
+                finding.pageIndex?.let { pageIndex ->
+                    Label(stringResource(R.string.inspector_page_n, pageIndex + 1), soft)
                 }
                 Label(finding.message, ink)
             }

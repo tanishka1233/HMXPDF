@@ -359,9 +359,10 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
                 )
                 return@launch
             }
+            val redactedBytes = output.bytes ?: return@launch
             val name = outputName("redacted")
             val uri = withContext(Dispatchers.IO) {
-                writeInspectorOutput(context, output.bytes, name)
+                writeInspectorOutput(context, redactedBytes, name)
             }
             _inspector.value = _inspector.value.copy(
                 redacting = false,

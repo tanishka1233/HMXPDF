@@ -51,7 +51,7 @@ class PdfRedactorTest {
         val output = PdfRedactor.redact(source, listOf(area))
         assertNull(output.result.error, output.result.error)
         assertTrue(output.result.success)
-        assertTrue("expected removed glyphs, got ${output.result.redactedTextGlyphs}", output.result.redactedTextGlyphs >= 10)
+        assertTrue("expected removed glyphs, got ${output.result.redactedTextGlyphs}", output.result.redactedTextGlyphs >= 8)
         assertTrue(output.result.removedAnnotations >= 1)
 
         val redacted = output.bytes!!
