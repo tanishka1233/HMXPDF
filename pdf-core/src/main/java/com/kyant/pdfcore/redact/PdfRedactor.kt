@@ -364,12 +364,15 @@ object PdfRedactor {
                         val name = operands.lastOrNull() as? COSName
                         val xObject = name?.let { n -> resources?.let { runCatching { it.getXObject(n) }.getOrNull() } }
                         when (xObject) {
-                            is PDImageXObject -> if (intersects(placedBounds(ctm), rects)) return true
+                            // A page-level image is removed by removeImagesInBoxes. Only an image
+                            // reached through a reusable form is a leak the page rewrite cannot fix.
+                            is PDImageXObject -> if (depth > 0 && intersects(placedBounds(ctm), rects)) return true
                             is PDFormXObject -> if (formImageOverlaps(xObject, ctm, rects, depth + 1)) return true
                         }
                     }
                     // Inline images arrive as one BI operator with their dictionary/data attached.
-                    "BI" -> if (intersects(placedBounds(ctm), rects)) return true
+                    // A page-level one is removable; one inside a form is not.
+                    "BI" -> if (depth > 0 && intersects(placedBounds(ctm), rects)) return true
                 }
                 operands.clear()
             } else {

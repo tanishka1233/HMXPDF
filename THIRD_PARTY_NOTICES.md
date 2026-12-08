@@ -14,10 +14,10 @@ markers are historical modification records and are intentionally preserved.
 - Use: PDF parsing, editing, merging, splitting, and password removal.
 - Notice practice: keep the Apache 2.0 license and upstream attribution available with redistributed builds. Do not imply that the Apache Software Foundation endorses HMXPDF.
 
-The standard-14 AFM font metrics and the glyph-list tables under
+The standard-14 AFM font metrics, glyph-list tables and the Liberation Sans default font under
 `pdf-core/src/test/resources/com/tom_roush/pdfbox/` are copied from the same Apache-2.0 artifact so
-plain JVM unit tests can measure and map standard fonts without an Android `AssetManager`. They are
-test-only and are not packaged in the app.
+plain JVM unit tests can create, measure and extract standard-font PDFs without an Android
+`AssetManager`. They are test-only and are not packaged in the app.
 
 ## Carlito font
 
