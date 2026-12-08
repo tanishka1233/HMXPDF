@@ -1,9 +1,9 @@
 # HMXPDF Phases 6–7 — Final audit
 
-**Date:** 2026-12-08  
-**Phase 6 branch:** `feature/hmxpdf-phase6-advanced-pdf`  
-**Phase 6 verified tip:** `8d9e0a11724f1d77810ba64c2f13826563557484`  
-**Phase 7 branch:** `feature/hmxpdf-phase7-pluggable-document-engines`  
+**Date:** 2026-12-08
+**Phase 6 branch:** `feature/hmxpdf-phase6-advanced-pdf`
+**Phase 6 verified tip:** `8d9e0a11724f1d77810ba64c2f13826563557484`
+**Phase 7 branch:** `feature/hmxpdf-phase7-pluggable-document-engines`
 **Phase 7 verified implementation commit:** `2302ccd40852d382fc82a933fbb4601accdd1bd4`
 
 ## Summary

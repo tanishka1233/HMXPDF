@@ -1,9 +1,9 @@
 # HMXPDF Phase 7 — Pluggable document conversion engines
 
-**Date:** 2026-12-08  
-**Branch:** `feature/hmxpdf-phase7-pluggable-document-engines`  
-**Base:** Phase 6 tip `8d9e0a11724f1d77810ba64c2f13826563557484`  
-**Implementation commits:** `d1581f4`, `2302ccd`  
+**Date:** 2026-12-08
+**Branch:** `feature/hmxpdf-phase7-pluggable-document-engines`
+**Base:** Phase 6 tip `8d9e0a11724f1d77810ba64c2f13826563557484`
+**Implementation commits:** `d1581f4`, `2302ccd`
 **Application ID / namespace:** `com.hmx.pdf` (unchanged)
 
 Phase 7 adds an explicit adapter contract and static registry for source-document-to-PDF conversion.
