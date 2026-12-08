@@ -118,17 +118,40 @@ class PdfSignatureVerifierTest {
         val (keys, certificate) = signer()
         val signed = signPdf(plain, keys, certificate)
 
+        // Flip a character inside the page content stream, i.e. inside the signed byte range.
+        // Flipping bytes in the reserved /Contents gap corrupts the CMS hex string instead and is
+        // reported as "could not be interpreted", which is a different (and honest) outcome.
+        val signedDoc = PDDocument.load(signed)
+        val range = signedDoc.signatureDictionaries.single().byteRange
+        signedDoc.close()
+        val marker = "Signed content".toByteArray(Charsets.ISO_8859_1)
+        val at = indexOf(signed, marker)
+        assertTrue("signed text marker not found", at >= 0)
+        assertTrue("signed text must be inside the signed range", at + marker.size <= range[1])
+
         val tampered = signed.copyOf()
-        // Flip a byte inside the signed range (the PDF body is before the signature placeholder).
-        var index = signed.size / 3
-        while (index > 0 && (tampered[index] == 0.toByte())) index--
-        tampered[index] = (tampered[index].toInt() xor 0x20).toByte()
+        tampered[at + 3] = 'X'.code.toByte()
+        assertFalse(tampered.contentEquals(signed))
 
         val report = PdfSignatureVerifier.verify(tampered, listOf(certificate))
+        assertNull(report.error)
         assertTrue(
-            "tampering must be detected, got ${report.signatures.map { it.integrity }} / ${report.error}",
-            report.error != null || report.hasInvalidSignature
+            "tampering must be detected, got " +
+                "${report.signatures.map { it.integrity }} / " +
+                report.signatures.flatMap { it.details + it.warnings },
+            report.hasInvalidSignature
         )
+    }
+
+    private fun indexOf(haystack: ByteArray, needle: ByteArray): Int {
+        if (needle.isEmpty()) return 0
+        outer@ for (start in 0..haystack.size - needle.size) {
+            for (offset in needle.indices) {
+                if (haystack[start + offset] != needle[offset]) continue@outer
+            }
+            return start
+        }
+        return -1
     }
 
     @Test
