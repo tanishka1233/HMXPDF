@@ -6,8 +6,8 @@ import org.bouncycastle.asn1.pkcs.PKCSObjectIdentifiers
 import org.bouncycastle.cert.X509CertificateHolder
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509CRLConverter
-import org.bouncycastle.cms.CMSProcessableByteArray
 import org.bouncycastle.cms.CMSSignedDataParser
+import org.bouncycastle.cms.CMSTypedStream
 import org.bouncycastle.cms.SignerInformation
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -136,7 +136,11 @@ object PdfSignatureVerifier {
 
         val digestProvider = JcaDigestCalculatorProviderBuilder().setProvider(bc).build()
         val parser = runCatching {
-            CMSSignedDataParser(digestProvider, CMSProcessableByteArray(signedContent), contents)
+            CMSSignedDataParser(
+                digestProvider,
+                CMSTypedStream(ByteArrayInputStream(signedContent)),
+                ByteArrayInputStream(contents)
+            )
         }.getOrElse { error ->
             return unknownSignature(signature, "The signature block is malformed: ${error.message}", warnings)
         }
