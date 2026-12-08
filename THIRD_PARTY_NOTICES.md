@@ -14,6 +14,10 @@ markers are historical modification records and are intentionally preserved.
 - Use: PDF parsing, editing, merging, splitting, and password removal.
 - Notice practice: keep the Apache 2.0 license and upstream attribution available with redistributed builds. Do not imply that the Apache Software Foundation endorses HMXPDF.
 
+The standard-14 AFM font metrics under `pdf-core/src/test/resources/com/tom_roush/pdfbox/resources/afm/`
+are copied from the same Apache-2.0 artifact so plain JVM unit tests can measure standard fonts
+without an Android `AssetManager`. They are test-only and are not packaged in the app.
+
 ## Carlito font
 
 - Files: `app/src/main/res/font/carlito_regular.ttf`, `carlito_bold.ttf`
