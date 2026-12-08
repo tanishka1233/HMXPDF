@@ -243,7 +243,6 @@ object PdfRedactor {
         val remove = HashSet<Int>()
         var removed = 0
         val operands = ArrayList<COSBase>()
-        var inlineStart = -1
 
         for (i in tokens.indices) {
             val token = tokens[i]
@@ -277,19 +276,15 @@ object PdfRedactor {
                             }
                         }
                     }
-                    // An inline image is a single BI token that carries its own dictionary and
-                    // sample data; the parser also emits the ID token that starts the data. Both
-                    // must go, or the writer leaves a stray ID in the rewritten stream.
-                    "BI" -> inlineStart = i
-                    "ID" -> {
-                        if (inlineStart >= 0) {
-                            if (intersects(placedBounds(ctm), rects)) {
-                                if (dryRun) removed++ else {
-                                    for (k in inlineStart..i) remove += k
-                                    removed++
-                                }
+                    // PDFStreamParser emits an inline image as one BI operator carrying its own
+                    // dictionary and sample data (the ID marker is consumed by the parser). Dropping
+                    // the whole operator removes the image; writing it back keeps the data intact.
+                    "BI" -> {
+                        if (intersects(placedBounds(ctm), rects)) {
+                            if (dryRun) removed++ else {
+                                remove += i
+                                removed++
                             }
-                            inlineStart = -1
                         }
                     }
                 }
@@ -348,7 +343,6 @@ object PdfRedactor {
         var ctm = base
         val stack = ArrayDeque<Matrix>()
         val operands = ArrayList<COSBase>()
-        var inlineStart = -1
         for (i in tokens.indices) {
             val token = tokens[i]
             if (token is Operator) {
@@ -374,13 +368,8 @@ object PdfRedactor {
                             is PDFormXObject -> if (formImageOverlaps(xObject, ctm, rects, depth + 1)) return true
                         }
                     }
-                    "BI" -> inlineStart = i
-                    "ID" -> {
-                        if (inlineStart >= 0) {
-                            if (intersects(placedBounds(ctm), rects)) return true
-                            inlineStart = -1
-                        }
-                    }
+                    // Inline images arrive as one BI operator with their dictionary/data attached.
+                    "BI" -> if (intersects(placedBounds(ctm), rects)) return true
                 }
                 operands.clear()
             } else {
