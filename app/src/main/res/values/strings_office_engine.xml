@@ -17,15 +17,15 @@
     <string name="office_engine_installing">Installing…</string>
     <string name="office_engine_needs_confirmation">Google Play needs your approval to download</string>
     <string name="office_engine_failed">Install failed: %1$s</string>
-    <string name="office_engine_error_unsupported_architecture">This Office engine package does not support this device’s CPU architecture.</string>
-    <string name="office_engine_error_storage">Not enough internal storage. Free space and retry; your existing engine is kept.</string>
-    <string name="office_engine_error_heap_limit">Android’s app memory limit is too low for this verified engine package. Close and reopen HMXPDF, then retry. If it continues, use the built-in converters.</string>
-    <string name="office_engine_error_available_ram">Not enough system memory is available right now. Close other apps, wait a moment, and retry.</string>
-    <string name="office_engine_error_runtime_memory">HMXPDF ran out of memory while installing the Office engine. Close other apps, reopen HMXPDF, and retry; the current engine is kept.</string>
-    <string name="office_engine_error_archive_verification">The downloaded archive failed its size or SHA-256 check and will not be installed. Retry on a stable connection.</string>
-    <string name="office_engine_error_download">The engine download did not complete. Check your connection and retry.</string>
-    <string name="office_engine_error_extraction">The verified engine archive could not be extracted. Temporary files were removed; your current engine is kept. Retry, or use the built-in converters.</string>
-    <string name="office_engine_error_interrupted">Installation was interrupted. Retry to resume; the existing engine is kept.</string>
+    <string name="office_engine_error_unsupported_architecture" translatable="false">This Office engine package does not support this device’s CPU architecture.</string>
+    <string name="office_engine_error_storage" translatable="false">Not enough internal storage. Free space and retry; your existing engine is kept.</string>
+    <string name="office_engine_error_heap_limit" translatable="false">Android’s app memory limit is too low for this verified engine package. Close and reopen HMXPDF, then retry. If it continues, use the built-in converters.</string>
+    <string name="office_engine_error_available_ram" translatable="false">Not enough system memory is available right now. Close other apps, wait a moment, and retry.</string>
+    <string name="office_engine_error_runtime_memory" translatable="false">HMXPDF ran out of memory while installing the Office engine. Close other apps, reopen HMXPDF, and retry; the current engine is kept.</string>
+    <string name="office_engine_error_archive_verification" translatable="false">The downloaded archive failed its size or SHA-256 check and will not be installed. Retry on a stable connection.</string>
+    <string name="office_engine_error_download" translatable="false">The engine download did not complete. Check your connection and retry.</string>
+    <string name="office_engine_error_extraction" translatable="false">The verified engine archive could not be extracted. Temporary files were removed; your current engine is kept. Retry, or use the built-in converters.</string>
+    <string name="office_engine_error_interrupted" translatable="false">Installation was interrupted. Retry to resume; the existing engine is kept.</string>
     <string name="office_engine_download">Download</string>
     <string name="office_engine_install">Install</string>
     <string name="office_engine_update">Update</string>

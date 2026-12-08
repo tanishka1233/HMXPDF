@@ -27,12 +27,10 @@ object OfficeEngineStateMapper {
     /** Storage budget uses measured expanded regular-file bytes plus bounded filesystem slack. */
     fun requiredFreeBytes(
         bundle: OfficeEngineManifest.Bundle,
-        alreadyHaveBytes: Long,
-        existingEngineBytes: Long
+        alreadyHaveBytes: Long
     ): Long = OfficeEngineResourcePolicy.requiredStorageBytes(
         bundle,
-        alreadyDownloadedBytes = alreadyHaveBytes,
-        existingEngineBytes = existingEngineBytes
+        alreadyDownloadedBytes = alreadyHaveBytes
     )
 
     fun map(

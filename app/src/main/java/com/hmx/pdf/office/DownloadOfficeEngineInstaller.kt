@@ -100,7 +100,6 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
         val required = OfficeEngineStateMapper.requiredFreeBytes(
             bundle = bundle,
             alreadyHaveBytes = partBytes(bundle),
-            existingEngineBytes = existingEngineBytes(),
         )
         return required.takeIf { it > freeBytes() }
     }
@@ -118,21 +117,6 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
         return if (part.isFile) part.length().takeIf { it in 1L..bundle.sizeBytes } ?: 0L else 0L
     }
 
-    /**
-     * Engine files that must coexist with the new install (a previously installed engine is
-     * kept until commit swaps atomically). Excludes resumable parts (counted separately via
-     * [partBytes]) and the stale staging tree, which the next attempt wipes before extract.
-     */
-    private fun existingEngineBytes(): Long {
-        val root = OfficeEngineStore.root(context)
-        if (!root.exists()) return 0L
-        val downloadPath = OfficeEngineStore.downloadDir(context).path
-        val stagingPath = OfficeEngineStore.stagingDir(context).path
-        return root.walkBottomUp()
-            .filter { it.isFile && !it.path.startsWith(downloadPath) && !it.path.startsWith(stagingPath) }
-            .sumOf { it.length() }
-    }
-
     override fun install() {
         if (!OfficeEngine.isSupported()) return
         startedHere = true
@@ -143,7 +127,6 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
             val required = OfficeEngineStateMapper.requiredFreeBytes(
                 bundle = bundle,
                 alreadyHaveBytes = partBytes(bundle),
-                existingEngineBytes = existingEngineBytes(),
             )
             if (freeBytes() < required) {
                 storageBlock = required

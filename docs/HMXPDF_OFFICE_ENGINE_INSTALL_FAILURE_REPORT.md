@@ -51,8 +51,9 @@ profiles are pinned in the manifest and covered by JVM tests.
 - Both paths are on internal app storage. The installer does not extract into `cacheDir`; therefore
   cache-directory free space is not the relevant storage measurement.
 - `StatFs.availableBytes` is queried on the engine root's filesystem. The budget is remaining
-  archive bytes + measured extracted regular-file bytes with 5% filesystem slack + currently
-  installed engine bytes, which must coexist through the pointer swap.
+  archive bytes + measured extracted regular-file bytes with 5% filesystem slack. The existing
+  engine is already reflected in `availableBytes`; adding its size again would double-count it.
+  It stays on disk during extraction and is removed only after the new engine commits.
 - Extraction writes one file at a time with a shared 64 KiB buffer. The compressed archive is never
   loaded into memory.
 

@@ -223,14 +223,7 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
         val storage = StatFs(OfficeEngineStore.root(applicationContext).apply { mkdirs() }.path).availableBytes
         val storageRequired = OfficeEngineResourcePolicy.requiredStorageBytes(
             bundle,
-            alreadyDownloadedBytes = alreadyDownloadedBytes,
-            existingEngineBytes = OfficeEngineStore.root(applicationContext).walkBottomUp()
-                .filter {
-                    it.isFile &&
-                        !it.path.startsWith(OfficeEngineStore.downloadDir(applicationContext).path) &&
-                        !it.path.startsWith(OfficeEngineStore.stagingDir(applicationContext).path)
-                }
-                .sumOf { it.length() }
+            alreadyDownloadedBytes = alreadyDownloadedBytes
         )
         Log.i(
             TAG,

@@ -95,17 +95,15 @@ class OfficeEngineResourcePolicyTest {
     fun storageBudgetIncludesOnlyRemainingArchiveAndMeasuredExpandedFiles() {
         val partial = OfficeEngineResourcePolicy.requiredStorageBytes(
             bundle = arm32,
-            alreadyDownloadedBytes = arm32.sizeBytes / 2,
-            existingEngineBytes = 500L
+            alreadyDownloadedBytes = arm32.sizeBytes / 2
         )
         val complete = OfficeEngineResourcePolicy.requiredStorageBytes(
             bundle = arm32,
-            alreadyDownloadedBytes = arm32.sizeBytes,
-            existingEngineBytes = 500L
+            alreadyDownloadedBytes = arm32.sizeBytes
         )
         assertEquals(arm32.sizeBytes / 2, partial - complete)
         assertEquals(
-            arm32.extractedFileBytes + arm32.extractedFileBytes * 5 / 100 + 500L,
+            arm32.extractedFileBytes + arm32.extractedFileBytes * 5 / 100,
             complete
         )
     }

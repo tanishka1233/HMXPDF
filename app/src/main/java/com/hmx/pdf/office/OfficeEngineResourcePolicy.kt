@@ -34,12 +34,13 @@ internal object OfficeEngineResourcePolicy {
 
     fun requiredStorageBytes(
         bundle: OfficeEngineManifest.Bundle,
-        alreadyDownloadedBytes: Long,
-        existingEngineBytes: Long
+        alreadyDownloadedBytes: Long
     ): Long {
         val remainingArchive = (bundle.sizeBytes - alreadyDownloadedBytes).coerceAtLeast(0L)
         val extractionWithSlack = bundle.extractedFileBytes +
             (bundle.extractedFileBytes * STORAGE_SLACK_PERCENT / 100)
-        return remainingArchive + extractionWithSlack + existingEngineBytes.coerceAtLeast(0L)
+        // StatFs.availableBytes is measured after any installed engine already occupies disk.
+        // Add only future writes: the remaining archive and the fresh extraction tree.
+        return remainingArchive + extractionWithSlack
     }
 }

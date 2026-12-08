@@ -188,11 +188,9 @@ class OfficeEngineStateMapperTest {
         val remaining = OfficeEngineStateMapper.requiredFreeBytes(
             bundle = bundle,
             alreadyHaveBytes = 7_521_152L,
-            existingEngineBytes = 100L * 1024 * 1024,
         )
         val expected = 47_521_152L - 7_521_152L +
-            bundle.extractedFileBytes + bundle.extractedFileBytes * 5 / 100 +
-            100L * 1024 * 1024
+            bundle.extractedFileBytes + bundle.extractedFileBytes * 5 / 100
         assertEquals(expected, remaining)
     }
 
@@ -202,7 +200,6 @@ class OfficeEngineStateMapperTest {
         val required = OfficeEngineStateMapper.requiredFreeBytes(
             bundle = bundle,
             alreadyHaveBytes = bundle.sizeBytes + 5_000L,
-            existingEngineBytes = 0L,
         )
         assertEquals(
             bundle.extractedFileBytes + bundle.extractedFileBytes * 5 / 100,
