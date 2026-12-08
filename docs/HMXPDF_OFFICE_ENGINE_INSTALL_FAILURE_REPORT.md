@@ -3,7 +3,7 @@
 **Date:** 2026-12-08
 **Branch:** `bugfix/office-engine-install-memory-diagnostic`
 **Base:** verified Phase 7 tip `e4e8540dff39983a76e1bc75e7f4235357f8a33a`
-**Status:** implementation on feature branch; cloud CI pending at report creation
+**Status:** implemented and validated on the bug-fix branch; cloud CI passed
 
 ## Executive summary
 
@@ -107,8 +107,10 @@ New JVM coverage includes:
 - Successful reinstall pointer swap and failed-update preservation of the existing engine.
 - Cancelled work mapping to an actionable interrupted state.
 
-**CI:** pending at report creation. A final Android workflow will run on this branch; its URL and
-result will be added before completion. No local APK build was run.
+**Cloud CI:** passed on the final installer/test changes in
+[Android workflow run 48089846082](https://github.com/tanishka1233/HMXPDF/actions/runs/48089846082).
+The run passed the JVM unit suite, Android lint, debug APK build, instrumentation-test APK build,
+and the release-signing guard. APKs were built in GitHub Actions only; no local APK build was run.
 
 **Device testing:** no physical device or emulator for the affected user was available. Consequently,
 the user's exact `Runtime.maxMemory()` value and OEM behavior cannot be confirmed. The source-level
