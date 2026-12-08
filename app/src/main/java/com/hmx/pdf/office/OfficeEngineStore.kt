@@ -9,7 +9,7 @@ import java.io.IOException
  *
  *   office-engine/
  *     current                  name of the active engine directory
- *     <version>-<abi>/         engine directory = LibreOfficeKit's $APP_DATA_DIR
+ *     <version>-<abi>-<install-id>/ engine directory = LibreOfficeKit's $APP_DATA_DIR
  *       .ready                 written last; the directory is valid only if present
  *       lib/  program/  share/  etc/  user/  cache/ (created by LibreOffice)
  *     staging/                 an install in progress; renamed into place atomically
@@ -30,8 +30,9 @@ object OfficeEngineStore {
     fun downloadDir(context: Context): File = File(root(context), "download")
 
     /** The active, complete engine directory, or null when no engine is installed. */
-    fun installedDir(context: Context): File? {
-        val root = root(context)
+    fun installedDir(context: Context): File? = installedDir(root(context))
+
+    internal fun installedDir(root: File): File? {
         val name = runCatching { File(root, CURRENT).readText().trim() }.getOrNull()
             ?.takeIf { it.isNotEmpty() && !it.contains('/') } ?: return null
         val dir = File(root, name)
@@ -53,8 +54,12 @@ object OfficeEngineStore {
     /** Fresh, empty staging directory. */
     fun resetStaging(context: Context): File {
         val staging = stagingDir(context)
-        staging.deleteRecursively()
-        if (!staging.mkdirs()) throw IOException("Cannot create $staging")
+        if (staging.exists() && !staging.deleteRecursively()) {
+            throw IOException("Cannot clean extraction staging")
+        }
+        if (!staging.mkdirs() && !staging.isDirectory) {
+            throw IOException("Cannot create extraction staging")
+        }
         return staging
     }
 
@@ -64,30 +69,44 @@ object OfficeEngineStore {
      */
     @Synchronized
     fun commit(context: Context, staging: File, abi: String) {
+        commit(root(context), staging, abi, OfficeEngineManifest.VERSION, OfficeEngineManifest.RELOCATE_FROM)
+    }
+
+    @Synchronized
+    internal fun commit(
+        root: File,
+        staging: File,
+        abi: String,
+        version: String,
+        relocateFrom: String = OfficeEngineManifest.RELOCATE_FROM
+    ) {
         val lib = File(staging, "lib")
         for (required in listOf("liblo-native-code.so", "libc++_shared.so")) {
             if (!File(lib, required).isFile) throw IOException("Engine bundle is missing $required")
         }
         if (!File(staging, "program/fundamentalrc").isFile) throw IOException("Engine bundle is missing its runtime")
-        OfficeEngineRelocation.patchLibraries(lib, OfficeEngineManifest.RELOCATE_FROM)
-        File(staging, READY).writeText(OfficeEngineManifest.VERSION)
+        OfficeEngineRelocation.patchLibraries(lib, relocateFrom)
+        File(staging, READY).writeText(version)
 
-        val root = root(context)
-        val name = "${OfficeEngineManifest.VERSION}-$abi"
+        // Every install gets a fresh directory. Never rename/delete the active directory before
+        // the new one is ready and the `current` pointer has been atomically switched.
+        val name = "$version-$abi-${System.nanoTime()}"
         val target = File(root, name)
-        if (target.exists()) {
-            // Reinstalling the same version: move the old copy aside first so `current` never
-            // points at a half-deleted directory.
-            val trash = File(root, "trash-${System.nanoTime()}")
-            if (!target.renameTo(trash)) throw IOException("Cannot replace $target")
-        }
         if (!staging.renameTo(target)) throw IOException("Cannot activate $target")
-        val tmp = File(root, "$CURRENT.tmp")
-        tmp.writeText(name)
-        if (!tmp.renameTo(File(root, CURRENT))) throw IOException("Cannot switch engine version")
+        val tmp = File(root, "$CURRENT-${System.nanoTime()}.tmp")
+        try {
+            tmp.writeText(name)
+            if (!tmp.renameTo(File(root, CURRENT))) throw IOException("Cannot switch engine version")
+        } catch (e: Exception) {
+            tmp.delete()
+            target.deleteRecursively()
+            throw e
+        }
 
         root.listFiles()?.forEach { f ->
-            if (f.isDirectory && f.name != name && f.name != "download") f.deleteRecursively()
+            if (f.isDirectory && f.name != name && f.name != "download" && f.name != "staging") {
+                f.deleteRecursively()
+            }
         }
     }
 

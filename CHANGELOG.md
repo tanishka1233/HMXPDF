@@ -25,6 +25,11 @@ Entries reference the commits that introduced each change.
   corrected for existing variants including ODG. No engine dependency was added. Audit and API:
   `docs/HMXPDF_PHASE7_ENGINE_ARCHITECTURE_AUDIT.md`,
   `docs/DOCUMENT_ENGINE_ARCHITECTURE.md`.
+- **Office Engine installer diagnosis** (`bugfix/office-engine-install-memory-diagnostic`):
+  replaces the misleading universal heap ceiling with per-ABI budgets verified against both
+  pinned XZ archives, streams and bounds tar extraction, reports actionable resource/archive
+  errors, and keeps a working engine active until a new install commits. See
+  `docs/HMXPDF_OFFICE_ENGINE_INSTALL_FAILURE_REPORT.md`.
 - `DocumentOpenRequest` / `DocumentResolver`: one pure-JVM open contract that classifies a
   document from its extension and MIME type and returns one format, viewer route and support
   state for Quick Preview, the full viewer, the converter and Recents.

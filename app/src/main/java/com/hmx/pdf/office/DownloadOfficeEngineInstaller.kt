@@ -69,6 +69,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
             insufficientStorageBytes = if (pending) missingStorageBytes() else null,
             startedHere = startedHere,
             installedState = OfficeEngine.installedState(context),
+            interruptedMessage = context.getString(R.string.office_engine_error_interrupted),
         )
     }
 
@@ -96,7 +97,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     private fun missingStorageBytes(): Long? {
         val bundle = OfficeEngineManifest.bundleForDevice() ?: return null
         val required = OfficeEngineStateMapper.requiredFreeBytes(
-            archiveBytes = bundle.sizeBytes,
+            bundle = bundle,
             alreadyHaveBytes = partBytes(bundle),
             existingEngineBytes = existingEngineBytes(),
         )
@@ -113,7 +114,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     /** Resumable `<sha256>.part` bytes of this bundle, if any (the worker resumes them). */
     private fun partBytes(bundle: OfficeEngineManifest.Bundle): Long {
         val part = File(OfficeEngineStore.downloadDir(context), "${bundle.sha256}.part")
-        return if (part.isFile) part.length() else 0L
+        return if (part.isFile) part.length().takeIf { it in 1L..bundle.sizeBytes } ?: 0L else 0L
     }
 
     /**
@@ -139,7 +140,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
         scope.launch {
             val bundle = OfficeEngineManifest.bundleForDevice() ?: return@launch
             val required = OfficeEngineStateMapper.requiredFreeBytes(
-                archiveBytes = bundle.sizeBytes,
+                bundle = bundle,
                 alreadyHaveBytes = partBytes(bundle),
                 existingEngineBytes = existingEngineBytes(),
             )

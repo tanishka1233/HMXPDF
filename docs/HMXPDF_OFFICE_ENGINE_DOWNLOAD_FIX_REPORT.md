@@ -6,6 +6,12 @@ verify, and atomic-install machinery itself was already sound and is unchanged e
 one extra progress emission and a clearer disk-full error. The eight fixes from the
 previous deep audit are untouched. Nothing committed or pushed.
 
+> **Follow-up (2026-12-08):** this report addressed the earlier false “Waiting for network”
+> state, not the separate unpack-time heap error. Its `EXTRACTION_WORKING_BYTES = 256 MiB`
+> estimate was a coarse storage budget and did not validate decoder heap capacity. The later
+> verified archive measurements, per-ABI resource checks, and extraction transaction changes
+> supersede that estimate; see `HMXPDF_OFFICE_ENGINE_INSTALL_FAILURE_REPORT.md`.
+
 ---
 
 ## 1. Original root cause (from the audit, confirmed)
@@ -112,10 +118,9 @@ the state model compiled-consumed consistently across installer/section/mapper.
 - The only untranslatable-new strings are English-default (4 new strings); 6 locales
   already updated for `office_engine_installing`; the rest fall back to English until a
   localization pass. Missing-translation fallback is standard behavior, no lint blocker.
-- `EXTRACTION_WORKING_BYTES = 256 MiB` is conservative (the true extracted tree size is
-  not pinned in the manifest); the constant has a `ponytail:` note to shrink it once a
-  real measure exists. On a device with < ~256 MB + archive free, the preflight now
-  *visibly* refuses instead of silently never bumping that wall.
+- At the time of this report, `EXTRACTION_WORKING_BYTES = 256 MiB` was a conservative
+  unmeasured storage estimate. It has since been superseded by the per-ABI measured expanded
+  file sizes and 5% slack documented in `HMXPDF_OFFICE_ENGINE_INSTALL_FAILURE_REPORT.md`.
 - Connectivity probe is the *default network*'s; multi-network edge cases (VPN splitting)
   follow the same probe WorkManager uses (INTERNET-capability semantics).
 - The storage hold clears on next tap only; it does not auto-resume when space frees

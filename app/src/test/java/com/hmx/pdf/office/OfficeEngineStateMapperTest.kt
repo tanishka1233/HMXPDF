@@ -183,26 +183,39 @@ class OfficeEngineStateMapperTest {
     // --- Storage budget arithmetic (independent of any Android StatFs probe) ---
 
     @Test
-    fun requiredFreeBytesSumsRemainingArchiveWorkingSetAndExistingEngine() {
+    fun requiredFreeBytesUsesMeasuredExtractedSizeAndBoundedSlack() {
+        val bundle = OfficeEngineManifest.bundles.first { it.abi == "arm64-v8a" }
         val remaining = OfficeEngineStateMapper.requiredFreeBytes(
-            archiveBytes = 47_521_152L,
+            bundle = bundle,
             alreadyHaveBytes = 7_521_152L,
             existingEngineBytes = 100L * 1024 * 1024,
         )
         val expected = 47_521_152L - 7_521_152L +
-            OfficeEngineStateMapper.EXTRACTION_WORKING_BYTES +
+            bundle.extractedFileBytes + bundle.extractedFileBytes * 5 / 100 +
             100L * 1024 * 1024
         assertEquals(expected, remaining)
     }
 
     @Test
     fun requiredFreeBytesClampsNegativeRemainingDownload() {
-        // A complete(or overflowing) part must not create negative "remaining" space.
+        val bundle = OfficeEngineManifest.bundles.first { it.abi == "armeabi-v7a" }
         val required = OfficeEngineStateMapper.requiredFreeBytes(
-            archiveBytes = 1_000L,
+            bundle = bundle,
             alreadyHaveBytes = 5_000L,
             existingEngineBytes = 0L,
         )
-        assertEquals(OfficeEngineStateMapper.EXTRACTION_WORKING_BYTES, required)
+        assertEquals(
+            bundle.extractedFileBytes + bundle.extractedFileBytes * 5 / 100,
+            required
+        )
+    }
+
+    @Test
+    fun cancelledInstallSurfacesAnInterruptedStateWhenStartedInThisSession() {
+        val result = map(state = WorkInfo.State.CANCELLED)
+        assertEquals(
+            OfficeEngineState.Failed("Installation was interrupted. Retry to resume; the existing engine is kept."),
+            result
+        )
     }
 }
