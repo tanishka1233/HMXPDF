@@ -113,6 +113,7 @@ class PdfSignatureVerifierTest {
     fun detectsTamperedSignedBytes() {
         val doc = TestPdf.newDocument()
         TestPdf.drawText(doc, 0, 72f, 700f, 14f, "Signed content")
+        doc.documentInformation.title = "Signed content"
         val plain = TestPdf.save(doc)
         doc.close()
         val (keys, certificate) = signer()
