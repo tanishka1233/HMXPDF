@@ -146,6 +146,13 @@ object PdfSignatureVerifier {
         }
 
         try {
+            // The streaming parser only hashes content that is actually read from the supplied
+            // content stream. Drain it once so the message-digest attribute covers the real bytes;
+            // skipping this verifies against the digest of an empty message.
+            runCatching { parser.signedContent?.drain() }.getOrElse { error ->
+                return unknownSignature(signature, "The signed content could not be read: ${error.message}", warnings)
+            }
+
             val signers = parser.signerInfos.signers
             if (signers.isEmpty()) {
                 return unknownSignature(signature, "The signature block contains no signer.", warnings)
