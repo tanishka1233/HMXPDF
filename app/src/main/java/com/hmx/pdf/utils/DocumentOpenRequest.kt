@@ -205,6 +205,7 @@ object DocumentResolver {
         "potm" to DocumentFormat.PRESENTATION_OTHER,
         "pps" to DocumentFormat.PRESENTATION_OTHER,
         "pot" to DocumentFormat.PRESENTATION_OTHER,
+        "odg" to DocumentFormat.PRESENTATION_OTHER,
         "odp" to DocumentFormat.PRESENTATION_OTHER,
         "otp" to DocumentFormat.PRESENTATION_OTHER,
         "png" to DocumentFormat.IMAGE,
@@ -249,6 +250,7 @@ object DocumentResolver {
         "potm" to "application/vnd.ms-powerpoint.template.macroEnabled.12",
         "pps" to "application/vnd.ms-powerpoint",
         "pot" to "application/vnd.ms-powerpoint",
+        "odg" to "application/vnd.oasis.opendocument.graphics",
         "odp" to "application/vnd.oasis.opendocument.presentation",
         "otp" to "application/vnd.oasis.opendocument.presentation-template",
         "txt" to "text/plain",
@@ -276,7 +278,8 @@ object DocumentResolver {
         PPTX_MIME to DocumentFormat.PPTX,
         "application/vnd.ms-powerpoint" to DocumentFormat.PPT,
         "application/vnd.oasis.opendocument.spreadsheet" to DocumentFormat.EXCEL_OTHER,
-        "application/vnd.oasis.opendocument.presentation" to DocumentFormat.PRESENTATION_OTHER
+        "application/vnd.oasis.opendocument.presentation" to DocumentFormat.PRESENTATION_OTHER,
+        "application/vnd.oasis.opendocument.graphics" to DocumentFormat.PRESENTATION_OTHER
     )
 
     private val knownUnsupportedExtensions = setOf(

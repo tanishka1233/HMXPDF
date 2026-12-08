@@ -161,6 +161,14 @@ class DocumentResolverTest {
         val odp = resolve("talk.odp", null)
         assertEquals(DocumentFormat.PRESENTATION_OTHER, odp.format)
         assertEquals(DocumentRoute.PDF_VIEWER, odp.route)
+
+        val odg = resolve("drawing.odg", null)
+        assertEquals(DocumentFormat.PRESENTATION_OTHER, odg.format)
+        assertEquals(DocumentRoute.PDF_VIEWER, odg.route)
+        assertEquals(
+            DocumentFormat.PRESENTATION_OTHER,
+            resolve("drawing.bin", "application/vnd.oasis.opendocument.graphics").format
+        )
     }
 
     @Test

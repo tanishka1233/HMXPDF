@@ -58,7 +58,7 @@ The policy is deterministic and is applied in this order:
 | Spreadsheet editor | `.xlsx`, `.xls` | Spreadsheet viewer |
 | Other spreadsheet packages | `.xlsm`, `.xlsb`, `.xltx`, `.xltm`, `.xlt`, `.ods`, `.ots` | PDF viewer (optional Office engine) |
 | Presentation conversion | `.pptx`, `.ppt` | PDF viewer (converted) |
-| Other presentation packages | `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.pps`, `.pot`, `.odp`, `.otp` | PDF viewer (optional Office engine) |
+| Other presentation packages | `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.pps`, `.pot`, `.odg`, `.odp`, `.otp` | PDF viewer (optional Office engine) |
 | Image | `.png`, `.jpg`, `.jpeg`, `.webp`, `.bmp`, `.gif`, `.heic` | Image editor |
 | Text | `.txt`, `.csv`, `.md`, `.log` | PDF viewer (text render) |
 
@@ -78,6 +78,11 @@ app's supported set by Phase 3.
 - `MainActivity` computes the document-window start route with the same resolver.
 - `UniversalDocumentConverter.isPdf` and `classifySource` narrow the resolver's format to the
   existing converter paths.
+- `UniversalDocumentConverter.convertToPdf` passes the resolver result to the
+  `DocumentEngineRegistry`; that registry selects a conversion backend without changing the
+  resolved format or viewer route. Its built-in and optional LibreOffice adapters preserve the
+  existing renderers and fallback order. See `DOCUMENT_ENGINE_ARCHITECTURE.md` and
+  `HMXPDF_PHASE7_ENGINE_ARCHITECTURE_AUDIT.md`.
 
 Compatibility helpers (`docKindOf`, `isDocxDocument`, `PreviewUri.extensionOf`,
 `PreviewFileNames.mimeForExtension`) remain for existing UI callers but delegate to the

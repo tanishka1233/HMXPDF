@@ -8,10 +8,7 @@ import com.hmx.pdf.utils.DocumentResolver
 import com.hmx.pdf.utils.ResolvedDocument
 
 /** Operations that a document engine may provide. Additive; engines need not implement every one. */
-enum class DocumentEngineCapability {
-    CONVERT_TO_PDF,
-    RENDER_PDF_PAGES
-}
+enum class DocumentEngineCapability { CONVERT_TO_PDF }
 
 /**
  * Stable, inspectable engine metadata. Priority is local to a capability: higher values are tried

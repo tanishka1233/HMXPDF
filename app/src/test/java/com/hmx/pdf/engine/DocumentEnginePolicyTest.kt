@@ -1,7 +1,10 @@
 package com.hmx.pdf.engine
 
+import com.hmx.pdf.office.OfficeEngine
 import com.hmx.pdf.utils.DocumentFormat
+import com.hmx.pdf.utils.DocumentResolver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,16 +45,11 @@ class DocumentEnginePolicyTest {
     }
 
     @Test
-    fun filtersByFormatCapabilityAvailabilityAndExplicitExclusion() {
+    fun filtersByFormatAvailabilityAndExplicitExclusion() {
         val descriptors = listOf(
             descriptor("available", 10),
             descriptor("disabled", 20),
-            descriptor("wrong-format", 30, formats = setOf(DocumentFormat.XLSX)),
-            descriptor(
-                "wrong-capability",
-                40,
-                capabilities = setOf(DocumentEngineCapability.RENDER_PDF_PAGES)
-            )
+            descriptor("wrong-format", 30, formats = setOf(DocumentFormat.XLSX))
         )
 
         val selected = DocumentEnginePolicy.select(
@@ -87,6 +85,21 @@ class DocumentEnginePolicyTest {
     }
 
     @Test
+    fun optionalOfficeAdapterRecognizesEveryResolverOfficeExtension() {
+        val extensions = listOf(
+            "doc", "docx", "docm", "dot", "dotx", "dotm", "odt", "ott", "rtf",
+            "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "xltm", "ods", "ots",
+            "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "potm",
+            "odg", "odp", "otp"
+        )
+
+        extensions.forEach { extension ->
+            assertNotNull("Office extension .$extension is not in DocumentResolver", DocumentResolver.formatForExtension(extension))
+            assertTrue("Office resolver extension .$extension is not attempted", OfficeEngine.isOfficeFile("source.$extension"))
+        }
+    }
+
+    @Test
     fun failedAndDeclinedEnginesFallThroughToFirstSuccess() {
         val office = descriptor("libreoffice", 100)
         val builtin = descriptor("hmxpdf-builtin", 0, optional = false)
@@ -102,6 +115,19 @@ class DocumentEnginePolicyTest {
 
         assertEquals(listOf(office.id, builtin.id), calls)
         assertEquals(DocumentEngineExecution.Success(builtin.id, "converted.pdf"), result)
+    }
+
+    @Test
+    fun declinedOptionalEngineFallsThroughWithoutRecordingAFailure() {
+        val office = descriptor("libreoffice", 100)
+        val builtin = descriptor("hmxpdf-builtin", 0, optional = false)
+
+        val result = DocumentEnginePolicy.firstSuccess(listOf(office, builtin)) {
+            if (it.id == office.id) DocumentEngineAttempt.Unsupported
+            else DocumentEngineAttempt.Success("builtin.pdf")
+        }
+
+        assertEquals(DocumentEngineExecution.Success(builtin.id, "builtin.pdf"), result)
     }
 
     @Test
