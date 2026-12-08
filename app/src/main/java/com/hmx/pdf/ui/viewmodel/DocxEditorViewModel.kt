@@ -1666,8 +1666,11 @@ class DocxEditorViewModel : ViewModel() {
             viewModelScope.launch {
                 val out = withContext(Dispatchers.Default) {
                     if (src != null) {
-                        runCatching { com.hmx.pdf.office.OfficeEngine.tryConvert(context, src, name.lowercase()) }
-                            .getOrNull()?.let { return@withContext Uri.fromFile(it) }
+                        com.hmx.pdf.engine.DocumentEngineRegistry.tryConvertWith(
+                            context,
+                            com.hmx.pdf.engine.LibreOfficeDocumentEngine.ID,
+                            com.hmx.pdf.engine.DocumentEngineRequest.resolve(context, src, name)
+                        )?.let { return@withContext it }
                     }
                     if (p != null && d != null) {
                         val dir = File(context.cacheDir, "converted_pdfs/${System.currentTimeMillis()}")

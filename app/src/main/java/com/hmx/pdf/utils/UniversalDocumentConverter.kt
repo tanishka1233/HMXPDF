@@ -16,6 +16,8 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.UnderlineSpan
 import android.util.Xml
+import com.hmx.pdf.engine.DocumentEngineRegistry
+import com.hmx.pdf.engine.DocumentEngineRequest
 import org.apache.poi.hssf.usermodel.HSSFWorkbook
 import org.apache.poi.hwpf.extractor.WordExtractor
 import org.apache.poi.hslf.usermodel.HSLFSlideShow
@@ -78,11 +80,23 @@ object UniversalDocumentConverter {
     }
 
     fun convertToPdf(context: Context, sourceUri: Uri): Uri {
-        val mimeType = context.contentResolver.getType(sourceUri) ?: ""
-        val name = getFileName(context, sourceUri).lowercase()
-        // Optional Office engine (powered by LibreOffice): used first when installed and enabled.
-        // Any failure returns null and the built-in renderers below take over, unchanged.
-        com.hmx.pdf.office.OfficeEngine.tryConvert(context, sourceUri, name)?.let { return Uri.fromFile(it) }
+        val name = getFileName(context, sourceUri)
+        return DocumentEngineRegistry.convertToPdf(
+            context,
+            DocumentEngineRequest.resolve(context, sourceUri, name)
+        )
+    }
+
+    /**
+     * Existing renderer dispatch, now the built-in engine adapter. Kept internal so callers still
+     * go through the registry and the established extension/MIME resolver.
+     */
+    internal fun convertWithBuiltIn(
+        context: Context,
+        sourceUri: Uri,
+        name: String,
+        mimeType: String
+    ): Uri {
         return when (classifySource(name, mimeType)) {
             SourceKind.IMAGE -> convertImageToPdf(context, sourceUri)
             SourceKind.DOCX -> convertDocxToPdf(context, sourceUri)
