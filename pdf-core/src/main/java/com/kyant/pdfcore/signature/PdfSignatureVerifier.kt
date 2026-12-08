@@ -153,7 +153,9 @@ object PdfSignatureVerifier {
             val signer = signers.first()
             @Suppress("UNCHECKED_CAST")
             val certificates = (parser.certificates as? org.bouncycastle.util.Store<X509CertificateHolder>)
-                ?.getMatches(signer.SID).orEmpty()
+                ?.getMatches(
+                    signer.getSID() as org.bouncycastle.util.Selector<X509CertificateHolder>
+                ).orEmpty()
                 .mapNotNull { holder ->
                     runCatching { JcaX509CertificateConverter().setProvider(bc).getCertificate(holder) }.getOrNull()
                 }
@@ -320,7 +322,7 @@ object PdfSignatureVerifier {
         at: Long
     ): PdfRevocationStatus {
         @Suppress("UNCHECKED_CAST")
-        val crls = (parser.crls as? org.bouncycastle.util.Store<org.bouncycastle.cert.X509CRLHolder>)
+        val crls = (parser.getCRLs() as? org.bouncycastle.util.Store<org.bouncycastle.cert.X509CRLHolder>)
             ?.getMatches(null).orEmpty()
         if (crls.isEmpty()) return PdfRevocationStatus.UNKNOWN
         val issuer = chain.firstOrNull { it.subjectX500Principal == cert.issuerX500Principal }
