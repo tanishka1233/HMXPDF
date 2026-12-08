@@ -12,7 +12,7 @@ import org.junit.Test
 class EngineArchiveLayoutStreamingTest {
     @Test
     fun extractsIncrementallyAndConsumesTheWholeArchive() {
-        val tar = tar("arm64-v8a/lib/example.so", byteArrayOf(1, 2, 3, 4, 5))
+        val tar = tar("arm64-v8a/libexample.so", byteArrayOf(1, 2, 3, 4, 5))
         val root = Files.createTempDirectory("office-extract-success").toFile()
         try {
             val files = EngineArchiveLayout.extractTar(
@@ -23,7 +23,7 @@ class EngineArchiveLayoutStreamingTest {
                 maxExtractedBytes = 5L
             )
             assertEquals(1, files)
-            assertEquals(5L, java.io.File(root, "lib/example.so").length())
+            assertEquals(5L, java.io.File(root, "lib/libexample.so").length())
         } finally {
             root.deleteRecursively()
         }
@@ -31,7 +31,7 @@ class EngineArchiveLayoutStreamingTest {
 
     @Test
     fun rejectsExpandedSizeMismatchAndDoesNotEscapeStaging() {
-        val tar = tar("arm64-v8a/lib/example.so", byteArrayOf(1, 2, 3))
+        val tar = tar("arm64-v8a/libexample.so", byteArrayOf(1, 2, 3))
         val root = Files.createTempDirectory("office-extract-bounded").toFile()
         try {
             val error = runCatching {
@@ -101,7 +101,7 @@ class EngineArchiveLayoutStreamingTest {
 
     @Test
     fun cancellationDuringExtractionStopsBeforeFurtherFiles() {
-        val tar = tar("arm64-v8a/lib/example.so", ByteArray(512) { it.toByte() })
+        val tar = tar("arm64-v8a/libexample.so", ByteArray(512) { it.toByte() })
         val root = Files.createTempDirectory("office-extract-cancel").toFile()
         try {
             assertTrue(runCatching {

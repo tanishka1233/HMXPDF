@@ -201,7 +201,7 @@ class OfficeEngineStateMapperTest {
         val bundle = OfficeEngineManifest.bundles.first { it.abi == "armeabi-v7a" }
         val required = OfficeEngineStateMapper.requiredFreeBytes(
             bundle = bundle,
-            alreadyHaveBytes = 5_000L,
+            alreadyHaveBytes = bundle.sizeBytes + 5_000L,
             existingEngineBytes = 0L,
         )
         assertEquals(
