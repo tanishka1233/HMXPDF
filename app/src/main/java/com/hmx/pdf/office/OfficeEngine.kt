@@ -22,9 +22,10 @@ object OfficeEngine {
 
     /** Formats LibreOffice converts better than the built-in renderers. */
     private val OFFICE_EXTENSIONS = setOf(
-        "doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf",
-        "xls", "xlsx", "xlsm", "ods", "ots",
-        "ppt", "pptx", "pptm", "pps", "ppsx", "odp", "otp", "odg"
+        "doc", "docx", "docm", "dot", "dotx", "dotm", "odt", "ott", "rtf",
+        "xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "xltm", "ods", "ots",
+        "ppt", "pptx", "pptm", "pps", "ppsx", "ppsm", "pot", "potx", "potm",
+        "odp", "otp", "odg"
     )
 
     @Volatile

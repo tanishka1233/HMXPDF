@@ -17,6 +17,14 @@ Entries reference the commits that introduced each change.
   tests, lint, debug APK and instrumentation APK compilation at `9c270d1`; no device execution,
   merge, release or APK publication is claimed. Details and limits:
   `docs/HMXPDF_PHASE6_IMPLEMENTATION_REPORT.md`.
+- **Phase 7 pluggable document conversion engines** (`feature/hmxpdf-phase7-pluggable-document-engines`):
+  a common conversion request/adapter contract, a static registry, deterministic format/capability/
+  availability/priority selection, and explicit success/decline/failure fallback. Existing
+  LibreOfficeKit and HMXPDF built-in conversion paths are adapted without replacing their internals;
+  the DOCX editor keeps its live-page-writer fallback order. Resolver/Office extension drift is
+  corrected for existing variants including ODG. No engine dependency was added. Audit and API:
+  `docs/HMXPDF_PHASE7_ENGINE_ARCHITECTURE_AUDIT.md`,
+  `docs/DOCUMENT_ENGINE_ARCHITECTURE.md`.
 - `DocumentOpenRequest` / `DocumentResolver`: one pure-JVM open contract that classifies a
   document from its extension and MIME type and returns one format, viewer route and support
   state for Quick Preview, the full viewer, the converter and Recents.
