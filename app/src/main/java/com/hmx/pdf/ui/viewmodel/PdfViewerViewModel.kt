@@ -208,11 +208,272 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
     private val _uiState = MutableStateFlow(PdfViewerUiState())
     val uiState: StateFlow<PdfViewerUiState> = _uiState.asStateFlow()
 
+    private val _inspector = MutableStateFlow(DocumentInspectorState())
+    val inspector: StateFlow<DocumentInspectorState> = _inspector.asStateFlow()
+
     /** Hides the Office engine hint for good (it is a one-time suggestion). */
     fun dismissOfficeEngineHint(context: Context) {
         com.hmx.pdf.office.OfficeEngine.dismissHint(context)
         _uiState.value = _uiState.value.copy(showOfficeEngineHint = false)
     }
+
+    // ── Document inspector: signatures, accessibility, redaction ────────────────────
+
+    fun openDocumentInspector(context: Context) {
+        _inspector.value = _inspector.value.copy(
+            visible = true,
+            outputUri = null,
+            outputLabel = null,
+            message = null,
+            error = null
+        )
+        refreshDocumentInspector(context)
+    }
+
+    fun closeDocumentInspector() {
+        _inspector.value = _inspector.value.copy(visible = false)
+    }
+
+    fun refreshDocumentInspector(context: Context) {
+        val doc = _uiState.value.document ?: return
+        _inspector.value = _inspector.value.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                readDocumentBytes(context, doc.uri, INSPECT_MAX_BYTES)
+            }
+            if (bytes == null) {
+                _inspector.value = _inspector.value.copy(
+                    busy = false,
+                    error = context.getString(R.string.inspector_too_large)
+                )
+                return@launch
+            }
+            val signatures = withContext(Dispatchers.IO) {
+                com.kyant.pdfcore.internal.PdfBox.ensureInitialized(context)
+                runCatching { com.kyant.pdfcore.signature.PdfSignatureVerifier.verify(bytes) }
+                    .getOrElse { com.kyant.pdfcore.signature.PdfSignatureReport(error = it.message) }
+            }
+            val accessibility = withContext(Dispatchers.IO) {
+                com.kyant.pdfcore.internal.PdfBox.ensureInitialized(context)
+                runCatching { com.kyant.pdfcore.accessibility.PdfAccessibilityChecker.check(bytes) }
+                    .getOrElse { com.kyant.pdfcore.accessibility.PdfAccessibilityReport(error = it.message) }
+            }
+            _inspector.value = _inspector.value.copy(
+                busy = false,
+                signatures = signatures,
+                accessibility = accessibility
+            )
+        }
+    }
+
+    fun findRedactionMatches(context: Context, query: String) {
+        val doc = _uiState.value.document ?: return
+        if (query.isBlank()) {
+            _inspector.value = _inspector.value.copy(
+                redactionQuery = "",
+                redactionMatches = emptyList(),
+                selectedRedaction = emptySet()
+            )
+            return
+        }
+        _inspector.value = _inspector.value.copy(
+            redactionQuery = query,
+            searching = true,
+            error = null,
+            message = null
+        )
+        viewModelScope.launch {
+            val matches = withContext(Dispatchers.IO) {
+                runCatching {
+                    PdfServiceLocator.pdfTextService.searchAll(context, doc.uri, query, doc.pageCount)
+                }.getOrDefault(emptyList())
+            }
+            _inspector.value = _inspector.value.copy(
+                searching = false,
+                redactionMatches = matches.map {
+                    FindMatch(it.pageIndex, it.left, it.top, it.right, it.bottom)
+                },
+                selectedRedaction = matches.indices.toSet()
+            )
+        }
+    }
+
+    fun toggleRedactionMatch(index: Int) {
+        val state = _inspector.value
+        if (index !in state.redactionMatches.indices) return
+        val selected = state.selectedRedaction.toMutableSet()
+        if (!selected.add(index)) selected.remove(index)
+        _inspector.value = state.copy(selectedRedaction = selected)
+    }
+
+    fun setAllRedactionMatches(selected: Boolean) {
+        val state = _inspector.value
+        _inspector.value = state.copy(
+            selectedRedaction = if (selected) state.redactionMatches.indices.toSet() else emptySet()
+        )
+    }
+
+    fun redactSelectedMatches(context: Context) {
+        val state = _inspector.value
+        val doc = _uiState.value.document ?: return
+        val matches = state.selectedRedaction
+            .sorted()
+            .mapNotNull { state.redactionMatches.getOrNull(it) }
+        if (matches.isEmpty()) {
+            _inspector.value = state.copy(error = context.getString(R.string.inspector_redact_none))
+            return
+        }
+        _inspector.value = state.copy(redacting = true, error = null, message = null, outputUri = null)
+        viewModelScope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                readDocumentBytes(context, doc.uri, REDACT_MAX_BYTES)
+            }
+            val output = withContext(Dispatchers.IO) {
+                com.kyant.pdfcore.internal.PdfBox.ensureInitialized(context)
+                bytes?.let { source ->
+                    com.kyant.pdfcore.redact.PdfRedactor.redact(
+                        source,
+                        matches.map {
+                            com.kyant.pdfcore.redact.PdfRedactionArea(
+                                pageIndex = it.pageIndex,
+                                left = it.left,
+                                top = it.top,
+                                right = it.right,
+                                bottom = it.bottom
+                            )
+                        }
+                    )
+                }
+            }
+            if (output == null) {
+                _inspector.value = _inspector.value.copy(
+                    redacting = false,
+                    error = context.getString(R.string.inspector_too_large)
+                )
+                return@launch
+            }
+            if (!output.result.success || output.bytes == null) {
+                _inspector.value = _inspector.value.copy(
+                    redacting = false,
+                    error = output.result.error ?: context.getString(R.string.inspector_redact_failed)
+                )
+                return@launch
+            }
+            val redactedBytes = output.bytes ?: return@launch
+            val name = outputName("redacted")
+            val uri = withContext(Dispatchers.IO) {
+                writeInspectorOutput(context, redactedBytes, name)
+            }
+            _inspector.value = _inspector.value.copy(
+                redacting = false,
+                outputUri = uri,
+                outputLabel = name,
+                message = context.getString(
+                    R.string.inspector_redact_done,
+                    output.result.redactedTextGlyphs,
+                    output.result.removedAnnotations
+                )
+            )
+        }
+    }
+
+    fun applyAccessibilityFix(context: Context, title: String, language: String) {
+        val doc = _uiState.value.document ?: return
+        _inspector.value = _inspector.value.copy(busy = true, error = null, message = null, outputUri = null)
+        viewModelScope.launch {
+            val fixedResult = withContext(Dispatchers.IO) {
+                com.kyant.pdfcore.internal.PdfBox.ensureInitialized(context)
+                runCatching {
+                    val source = readDocumentBytes(context, doc.uri, INSPECT_MAX_BYTES)
+                        ?: return@runCatching null
+                    com.tom_roush.pdfbox.pdmodel.PDDocument.load(
+                        java.io.ByteArrayInputStream(source),
+                        com.tom_roush.pdfbox.io.MemoryUsageSetting.setupTempFileOnly()
+                    ).use { document ->
+                        val changed = com.kyant.pdfcore.accessibility.PdfAccessibilityChecker.applyMetadataFixes(
+                            document,
+                            title = title.ifBlank { null },
+                            language = language.ifBlank { null }
+                        )
+                        val out = java.io.ByteArrayOutputStream()
+                        document.save(out)
+                        val bytes = out.toByteArray()
+                        val check = com.kyant.pdfcore.accessibility.PdfAccessibilityChecker.check(bytes)
+                        check.error?.let { error(it) }
+                        Triple(bytes, changed, check)
+                    }
+                }
+            }
+            val fixed = fixedResult.getOrElse {
+                _inspector.value = _inspector.value.copy(
+                    busy = false,
+                    error = it.message ?: context.getString(R.string.inspector_fix_failed)
+                )
+                return@launch
+            }
+            if (fixed == null) {
+                _inspector.value = _inspector.value.copy(
+                    busy = false,
+                    error = context.getString(R.string.inspector_too_large)
+                )
+                return@launch
+            }
+            val (bytes, changed, check) = fixed
+            val name = outputName("accessible")
+            val uri = withContext(Dispatchers.IO) { writeInspectorOutput(context, bytes, name) }
+            _inspector.value = _inspector.value.copy(
+                busy = false,
+                accessibility = check,
+                outputUri = uri,
+                outputLabel = name,
+                message = context.getString(R.string.inspector_fix_done, changed)
+            )
+        }
+    }
+
+    fun clearInspectorResult() {
+        _inspector.value = _inspector.value.copy(
+            outputUri = null,
+            outputLabel = null,
+            message = null,
+            error = null
+        )
+    }
+
+    private fun outputName(suffix: String): String {
+        val base = _uiState.value.fileName
+            .substringBeforeLast('.', _uiState.value.fileName)
+            .replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            .take(64)
+            .ifBlank { "document" }
+        return "$base ($suffix).pdf"
+    }
+
+    private fun readDocumentBytes(context: Context, uri: Uri, maxBytes: Long): ByteArray? =
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > maxBytes) return null
+                    out.write(buffer, 0, read)
+                }
+                out.toByteArray()
+            }
+        }.getOrNull()
+
+    private fun writeInspectorOutput(context: Context, bytes: ByteArray, name: String): Uri? =
+        runCatching {
+            val dir = File(context.cacheDir, "shared")
+            if (!dir.exists()) dir.mkdirs()
+            val file = File(dir, name)
+            file.writeBytes(bytes)
+            FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
+        }.getOrNull()
 
     private val renderingPages = mutableSetOf<Pair<Uri, Int>>()
     private val pendingRenderWidths = mutableMapOf<Pair<Uri, Int>, Int>()
@@ -305,6 +566,10 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
         // temp-file-backed load on a huge document for a feature (form fields, in-document links)
         // that scanned books essentially never have.
         private const val FORM_SCAN_SIZE_LIMIT_BYTES = 150L * 1024 * 1024
+        // Inspection/redaction hold the whole file plus PDFBox's object graph. Keep the ceiling
+        // below the renderer's limits so an enormous file fails with a message, not an OOM kill.
+        private const val INSPECT_MAX_BYTES = 64L * 1024 * 1024
+        private const val REDACT_MAX_BYTES = 96L * 1024 * 1024
     }
 
     fun openPdf(
@@ -1110,12 +1375,31 @@ class PdfViewerViewModel(private val openPdfUseCase: OpenPdfUseCase) : ViewModel
                         com.kyant.pdfcore.text.PdfTextEditor.applyEdits(pdDoc, pageIdx, textEdits)
                     }
 
+                    // Inserted text boxes go through the same font/fallback engine as in-place
+                    // edits (real Unicode, colour and style), not the old Latin-1-only stamp.
+                    val stamps = overlays.filterIsInstance<ExportOverlay.TextStamp>().filter { it.text.isNotBlank() }
+                    val inserts = stamps.map { stamp ->
+                        val lines = stamp.text.count { it == '\n' } + 1
+                        com.kyant.pdfcore.text.PdfTextEditor.PdfTextInsert(
+                            left = stamp.position.x,
+                            top = stamp.position.y,
+                            right = stamp.position.x,
+                            bottom = stamp.position.y + stamp.fontSizeNorm * lines * 1.2f,
+                            text = stamp.text,
+                            fontSizeNorm = stamp.fontSizeNorm,
+                            colorArgb = stamp.colorArgb
+                        )
+                    }
+                    val inserted = if (inserts.isEmpty()) 0 else
+                        runCatching { com.kyant.pdfcore.text.PdfTextEditor.applyInserts(pdDoc, pageIdx, inserts) }.getOrDefault(0)
+                    val drawOverlays = if (inserted > 0) overlays.filterNot { it is ExportOverlay.TextStamp } else overlays
+
                     com.tom_roush.pdfbox.pdmodel.PDPageContentStream(
                         pdDoc, page,
                         com.tom_roush.pdfbox.pdmodel.PDPageContentStream.AppendMode.APPEND,
                         true, true
                     ).use { cs ->
-                        for (overlay in overlays) {
+                        for (overlay in drawOverlays) {
                             drawOverlayOnPage(cs, overlay, pageW, pageH, pdDoc, page)
                         }
                     }

@@ -14,6 +14,10 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -25,6 +29,15 @@ android {
 kotlin {
     // Match the app module and the CI JDK (17); nothing here needs newer language features.
     jvmToolchain(17)
+}
+
+// Standard-14 AFM metrics are copied into src/test/resources because PDFBox-Android normally reads
+// them from AAR assets through Android's AssetManager, which a plain JVM unit test does not have.
+// Full failure output makes a redaction/signature assertion readable in CI.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 dependencies {

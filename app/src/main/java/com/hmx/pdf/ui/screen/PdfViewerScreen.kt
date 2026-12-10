@@ -82,6 +82,7 @@ import com.hmx.pdf.ui.theme.LiquidGlassColors
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
@@ -345,6 +346,7 @@ fun PdfViewerScreen(
     onOpenOfficeEngineSettings: () -> Unit = {}
 ) {
     val state         by viewModel.uiState.collectAsState()
+    val inspector     by viewModel.inspector.collectAsState()
     val isDarkMode     = LocalIsDarkMode.current
     val isLight        = !isDarkMode
     val text           = if (isLight) Color(0xFF222222) else Color(0xFFF0F0F0)
@@ -1824,6 +1826,7 @@ fun PdfViewerScreen(
                     val backInk = rememberAdaptiveInk(topFg)
                     val pillInk = rememberAdaptiveInk(topFg)
                     val findInk = rememberAdaptiveInk(topFg)
+                    val inspectInk = rememberAdaptiveInk(topFg)
                     val moonInk = rememberAdaptiveInk(topFg)
                     // No `surfaceColor`, exactly as Home calls it: the circle paints nothing of its own
                     // and is pure refraction. Only the icon's colour adapts to the page.
@@ -1836,9 +1839,11 @@ fun PdfViewerScreen(
                         onLongPressBack = if (hasUnsavedEdits) ({ requestExit() }) else LocalBackToLibraryAction.current,
                         longPressLabel = if (hasUnsavedEdits) stringResource(R.string.back) else null
                     )
-                    // A weighted Box rather than two weighted spacers: the back circle and the
-                    // search circle are the same 40 dp, so this centres the pill on the row exactly
-                    // the way Home's header does, and a long "Page 100 / 1000" grows symmetrically.
+                    // The back circle is 40 dp; the right side holds three of them (find, inspector,
+                    // page colour). An 80 dp spacer on the left mirrors the two extra right-hand
+                    // circles, so the weighted centre keeps the page pill in the optical middle
+                    // instead of drifting left by one control.
+                    Spacer(Modifier.width(80.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         GlassTitlePill(
                             text = stringResource(R.string.viewer_page_of, currentPageIndex + 1, safePageCount),
@@ -1868,6 +1873,18 @@ fun PdfViewerScreen(
                         modifier = findInk.modifier
                     ) {
                         Icon(Icons.Rounded.Search, stringResource(R.string.viewer_find), Modifier.size(20.dp), findInk.color)
+                    }
+                    LiquidIconButton(
+                        onClick = { viewModel.openDocumentInspector(context) },
+                        backdrop = contentBackdrop,
+                        modifier = inspectInk.modifier
+                    ) {
+                        Icon(
+                            Icons.Rounded.FactCheck,
+                            stringResource(R.string.viewer_document_inspector),
+                            Modifier.size(20.dp),
+                            inspectInk.color
+                        )
                     }
                     LiquidIconButton(
                         onClick = { darkPageOverride = !darkPageAppearance },
@@ -2562,6 +2579,22 @@ fun PdfViewerScreen(
                     savedMarkups = snapshot
                     if (exitAfterSave) { exitAfterSave = false; onBack() }
                 }
+            }
+        )
+
+        // ── Document inspector: signatures, accessibility, true redaction ──
+        DocumentInspectorSheet(
+            state = inspector,
+            backdrop = contentBackdrop,
+            onDismiss = { viewModel.closeDocumentInspector() },
+            onFixAccessibility = { title, language -> viewModel.applyAccessibilityFix(context, title, language) },
+            onFindRedaction = { query -> viewModel.findRedactionMatches(context, query) },
+            onToggleMatch = { viewModel.toggleRedactionMatch(it) },
+            onSelectAll = { viewModel.setAllRedactionMatches(it) },
+            onRedact = { viewModel.redactSelectedMatches(context) },
+            onOpenCopy = { uri ->
+                viewModel.closeDocumentInspector()
+                viewModel.openPdf(context, uri)
             }
         )
 

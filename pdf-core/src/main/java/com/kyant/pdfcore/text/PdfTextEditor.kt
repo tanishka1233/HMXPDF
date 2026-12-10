@@ -29,6 +29,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.abs
 
+/** Horizontal alignment for inserted text inside its layout box. */
+enum class PdfTextAlignment { LEFT, CENTER, RIGHT }
+
 /**
  * Replace the text inside a box with [newText]. Boxes are normalized (0..1) in the same display
  * space [PdfTextService] reports blocks in: top-left origin, page rotation applied.
@@ -376,6 +379,192 @@ object PdfTextEditor {
         }
         return out
     }
+
+    // ── Redaction support ────────────────────────────────────────────────────────────────
+
+    /**
+     * Removes every glyph whose box intersects any of [boxes] (normalized display space, the same
+     * space [PdfTextEdit] uses). Returns the number of glyphs that could not be removed surgically
+     * (0 means success); `null` means the content stream could not be rewritten. If any glyph in
+     * the area cannot be removed, nothing is changed, so a caller can fail safe instead of leaving
+     * part of the content behind.
+     */
+    internal fun removeTextInBoxes(
+        doc: PDDocument,
+        pageIndex: Int,
+        boxes: List<FloatArray>
+    ): Int? {
+        if (boxes.isEmpty() || pageIndex !in 0 until doc.numberOfPages) return 0
+        val page = doc.getPage(pageIndex)
+        val box = page.cropBox ?: page.mediaBox ?: return null
+        val rotation = ((page.rotation % 360) + 360) % 360
+        val dispW = if (rotation == 90 || rotation == 270) box.height else box.width
+        val dispH = if (rotation == 90 || rotation == 270) box.width else box.height
+        if (dispW <= 0f || dispH <= 0f) return null
+        val recorder = GlyphRecorder(collectGlyphs = true).apply {
+            startPage = pageIndex + 1
+            endPage = pageIndex + 1
+        }
+        if (runCatching { recorder.getText(doc) }.isFailure) return null
+        val tokens = runCatching { parseTokens(page) }.getOrNull() ?: return null
+        val hit = recorder.glyphs.filter { glyphIntersects(it, boxes, dispW, dispH) }
+        if (hit.isEmpty()) return 0
+
+        val operatorIndex = tokens.indices.filter { tokens[it] is Operator }
+        val unremovable = hit.count { !isRemovableGlyph(it, tokens, operatorIndex) }
+        if (unremovable > 0) return unremovable
+
+        return runCatching {
+            val out = removeGlyphs(tokens, operatorIndex, hit)
+            val stream = PDStream(doc)
+            stream.createOutputStream(COSName.FLATE_DECODE).use { ContentStreamWriter(it).writeTokens(out) }
+            page.setContents(stream)
+            0
+        }.getOrNull()
+    }
+
+    /** Number of glyphs still intersecting [boxes], used to verify a saved redaction. */
+    internal fun countGlyphsInBoxes(
+        doc: PDDocument,
+        pageIndex: Int,
+        boxes: List<FloatArray>
+    ): Int? {
+        if (boxes.isEmpty() || pageIndex !in 0 until doc.numberOfPages) return 0
+        val page = doc.getPage(pageIndex)
+        val box = page.cropBox ?: page.mediaBox ?: return null
+        val rotation = ((page.rotation % 360) + 360) % 360
+        val dispW = if (rotation == 90 || rotation == 270) box.height else box.width
+        val dispH = if (rotation == 90 || rotation == 270) box.width else box.height
+        if (dispW <= 0f || dispH <= 0f) return null
+        val recorder = GlyphRecorder(collectGlyphs = true).apply {
+            startPage = pageIndex + 1
+            endPage = pageIndex + 1
+        }
+        if (runCatching { parseTokens(page) }.isFailure) return null
+        if (runCatching { recorder.getText(doc) }.isFailure) return null
+        return recorder.glyphs.count { glyphIntersects(it, boxes, dispW, dispH) }
+    }
+
+    private fun glyphIntersects(g: Glyph, boxes: List<FloatArray>, dispW: Float, dispH: Float): Boolean {
+        val left = g.tp.x / dispW
+        val right = (g.tp.x + g.tp.width) / dispW
+        val height = (kotlin.math.abs(g.tp.heightDir).takeIf { it > 0.01f } ?: g.tp.fontSize)
+            .coerceAtLeast(1f) / dispH
+        val baseline = g.tp.y / dispH
+        val top = baseline - height
+        val bottom = baseline + height * 0.35f
+        return boxes.any { b ->
+            left <= b[2] + 1e-4f && right >= b[0] - 1e-4f &&
+                top <= b[3] + 1e-4f && bottom >= b[1] - 1e-4f
+        }
+    }
+
+    private fun isRemovableGlyph(g: Glyph, tokens: List<Any>, operatorIndex: List<Int>): Boolean =
+        g.depth == 0 && g.renderMode != RenderingMode.NEITHER && g.font !is PDType3Font &&
+            !g.font.isVertical && g.tfs != 0f && g.bytes.isNotEmpty() &&
+            operatorIndex.getOrNull(g.op)?.let { (tokens[it] as Operator).name in TextShowOps } == true
+
+    // ── Insertion (text boxes, stamps) ──────────────────────────────────────────────────
+
+    /**
+     * Text typed into a page by the user, in normalized display space (top-left origin, rotation
+     * applied) — the same space [PdfTextEdit] and [PdfTextService] use. [left]..[bottom] is the
+     * layout box: lines are aligned inside its width. A zero-width box means "as wide as the text".
+     */
+    data class PdfTextInsert(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val text: String,
+        val fontSizeNorm: Float,
+        val colorArgb: Int = 0xFF000000.toInt(),
+        val alignment: PdfTextAlignment = PdfTextAlignment.LEFT,
+        val bold: Boolean = false,
+        val italic: Boolean = false,
+        val serif: Boolean = false,
+        val mono: Boolean = false
+    )
+
+    /** Draws [inserts] on [pageIndex]. Returns how many lines were drawn. Rotation is not supported. */
+    fun applyInserts(doc: PDDocument, pageIndex: Int, inserts: List<PdfTextInsert>): Int {
+        if (inserts.isEmpty() || pageIndex !in 0 until doc.numberOfPages) return 0
+        val page = doc.getPage(pageIndex)
+        if ((((page.rotation % 360) + 360) % 360) != 0) return 0
+        val box = page.cropBox ?: page.mediaBox ?: return 0
+        val dispW = box.width
+        val dispH = box.height
+        if (dispW <= 0f || dispH <= 0f) return 0
+        val llx = box.lowerLeftX
+        val lly = box.lowerLeftY
+        val fonts = FontSource(doc, CodeBook(), pageIndex)
+        var drawn = 0
+
+        PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
+            for (insert in inserts) {
+                val text = insert.text.replace("\r\n", "\n").replace('\r', '\n')
+                if (text.isBlank()) continue
+                val size = (insert.fontSizeNorm * dispH).takeIf { it.isFinite() && it > 0.5f } ?: continue
+                val color = insert.colorArgb
+                cs.setNonStrokingColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF)
+                val preferred = standardFont(insert)
+                val lines = text.split('\n')
+                val topY = lly + (1f - insert.top.coerceIn(0f, 1f)) * dispH
+                val boxLeft = llx + insert.left * dispW
+                val boxWidth = ((insert.right - insert.left) * dispW).takeIf { it > 0.5f }
+                val leading = size * 1.2f
+
+                lines.forEachIndexed { index, line ->
+                    if (line.isEmpty()) return@forEachIndexed
+                    val font = fonts.fallbackFor(preferred, line)?.takeIf { canShowIt(it, line) }
+                    val width = font?.let { lineWidth(it, line, size) } ?: (line.length * size * 0.55f)
+                    val dx = when {
+                        boxWidth == null -> 0f
+                        insert.alignment == PdfTextAlignment.CENTER -> ((boxWidth - width) / 2f).coerceAtLeast(0f)
+                        insert.alignment == PdfTextAlignment.RIGHT -> (boxWidth - width).coerceAtLeast(0f)
+                        else -> 0f
+                    }
+                    val baseline = topY - index * leading
+                    val matrix = Matrix(size, 0f, 0f, size, boxLeft + dx, baseline)
+                    if (font != null) {
+                        cs.beginText()
+                        cs.setFont(font, 1f)
+                        cs.setTextMatrix(matrix)
+                        val shown = runCatching { cs.showText(line) }.isSuccess
+                        cs.endText()
+                        if (!shown) {
+                            PdfTextImageFallback.draw(doc, cs, line, matrix, (color and 0xFFFFFF), insert.bold, insert.italic, insert.serif, insert.mono)
+                        }
+                    } else {
+                        PdfTextImageFallback.draw(doc, cs, line, matrix, (color and 0xFFFFFF), insert.bold, insert.italic, insert.serif, insert.mono)
+                    }
+                    drawn++
+                }
+            }
+        }
+        return drawn
+    }
+
+    private fun standardFont(insert: PdfTextInsert): PDType1Font = when {
+        insert.mono -> if (insert.bold && insert.italic) PDType1Font.COURIER_BOLD_OBLIQUE
+        else if (insert.bold) PDType1Font.COURIER_BOLD
+        else if (insert.italic) PDType1Font.COURIER_OBLIQUE
+        else PDType1Font.COURIER
+        insert.serif -> if (insert.bold && insert.italic) PDType1Font.TIMES_BOLD_ITALIC
+        else if (insert.bold) PDType1Font.TIMES_BOLD
+        else if (insert.italic) PDType1Font.TIMES_ITALIC
+        else PDType1Font.TIMES_ROMAN
+        else -> if (insert.bold && insert.italic) PDType1Font.HELVETICA_BOLD_OBLIQUE
+        else if (insert.bold) PDType1Font.HELVETICA_BOLD
+        else if (insert.italic) PDType1Font.HELVETICA_OBLIQUE
+        else PDType1Font.HELVETICA
+    }
+
+    private fun canShowIt(font: PDFont, text: String): Boolean =
+        canShow(font, text) || runCatching { font.getStringWidth(text) }.isSuccess
+
+    private fun lineWidth(font: PDFont, text: String, size: Float): Float =
+        runCatching { font.getStringWidth(text) / 1000f * size }.getOrDefault(text.length * size * 0.55f)
 
     // ── Drawing ──────────────────────────────────────────────────────────────────────────
 

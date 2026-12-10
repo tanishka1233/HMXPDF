@@ -1172,4 +1172,47 @@
     <string name="settings_crash_reports">Crash reports</string>
     <string name="settings_crash_reports_desc">%1$d saved on this device. Never uploaded.</string>
     <string name="settings_delete_reports">Delete</string>
+
+    <!-- Phase 6: document inspector (signatures, accessibility, redaction) -->
+    <string name="viewer_document_inspector">Document inspector</string>
+    <string name="inspector_title">Document inspector</string>
+    <string name="inspector_tab_signatures">Signatures</string>
+    <string name="inspector_tab_accessibility">Accessibility</string>
+    <string name="inspector_tab_redaction">Redaction</string>
+    <string name="inspector_checking">Checking this document…</string>
+    <string name="inspector_too_large">This document is too large to inspect on this device.</string>
+    <string name="inspector_signatures_none">No digital signatures found.</string>
+    <string name="inspector_signature_valid_trusted">Cryptographically valid · trusted certificate</string>
+    <string name="inspector_signature_valid_untrusted">Cryptographically valid · certificate not trusted on this device</string>
+    <string name="inspector_signature_invalid">Signature does not match the document</string>
+    <string name="inspector_signature_expired">Certificate expired or not yet valid</string>
+    <string name="inspector_signature_revoked">Certificate revoked</string>
+    <string name="inspector_signature_unknown">Could not be verified</string>
+    <string name="inspector_signature_covers_earlier">Covers an earlier revision; the document has later changes.</string>
+    <string name="inspector_signature_signed_by">Signed by %1$s</string>
+    <string name="inspector_signature_time">Signed %1$s</string>
+    <string name="inspector_language_value">Language: %1$s</string>
+    <string name="inspector_language_missing">Language not set</string>
+    <string name="inspector_tagged">Tagged PDF</string>
+    <string name="inspector_not_tagged">Not tagged</string>
+    <string name="inspector_issue_count">%1$d finding(s)</string>
+    <string name="inspector_fix_title_hint">Document title</string>
+    <string name="inspector_fix_language_hint">Language (for example en-US)</string>
+    <string name="inspector_fix_action">Write fixed copy</string>
+    <string name="inspector_fix_done">Wrote a copy with %1$d metadata value(s) fixed.</string>
+    <string name="inspector_fix_failed">The fixed copy could not be written.</string>
+    <string name="inspector_redact_hint">Find text to remove</string>
+    <string name="inspector_redact_search">Find</string>
+    <string name="inspector_redact_none">Select at least one match to redact.</string>
+    <string name="inspector_redact_action">Redact selected</string>
+    <string name="inspector_redact_done">Removed %1$d character(s) and %2$d annotation(s). Verified copy saved.</string>
+    <string name="inspector_redact_failed">Redaction failed.</string>
+    <string name="inspector_redact_matches">%1$d match(es)</string>
+    <string name="inspector_open_copy">Open copy</string>
+    <string name="inspector_select_all">Select all</string>
+    <string name="inspector_select_none">Clear</string>
+    <string name="inspector_no_matches">No matches on any page.</string>
+    <string name="inspector_metadata_note">Redaction also removes metadata, form values and embedded files from the copy.</string>
+    <string name="inspector_warnings">Warnings</string>
+    <string name="inspector_page_n">Page %1$d</string>
 </resources>
