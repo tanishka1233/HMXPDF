@@ -9,13 +9,18 @@ Entries reference the commits that introduced each change.
 
 ### Added
 
+- **Final integration:** Phase 5, Phase 6, Phase 7, and the Office Engine installer fix are
+  integrated into `release/hmxpdf-2.1.1-build` via PRs #2–#5, in dependency order and using normal
+  merge commits. Final default tip: `01b81dbe4fdb120fee438cd6943ac80c42833919`. See
+  `docs/HMXPDF_FINAL_INTEGRATION_AND_BUILD_REPORT.md` for cloud CI, artifact validation and device
+  testing limits.
 - **Phase 6 advanced PDF tools** (`feature/hmxpdf-phase6-advanced-pdf`): CMS signature integrity
   and certificate-trust reporting, static accessibility findings with safe metadata repair,
   fail-closed true redaction, and PDF text insertion/editing. A Liquid Glass document inspector
   surfaces signatures, accessibility and redaction; all shipped locales include inspector strings.
   Generated-PDF JVM tests cover the core byte behavior. Cloud Android workflow `48044420118` passed
-  tests, lint, debug APK and instrumentation APK compilation at `9c270d1`; no device execution,
-  merge, release or APK publication is claimed. Details and limits:
+  tests, lint, debug APK and instrumentation APK compilation at `9c270d1`; the work is now integrated
+  by PR #3. Device execution and public release are not claimed. Details and limits:
   `docs/HMXPDF_PHASE6_IMPLEMENTATION_REPORT.md`.
 - **Phase 7 pluggable document conversion engines** (`feature/hmxpdf-phase7-pluggable-document-engines`):
   a common conversion request/adapter contract, a static registry, deterministic format/capability/
@@ -25,7 +30,7 @@ Entries reference the commits that introduced each change.
   corrected for existing variants including ODG. No engine dependency was added. Audit and API:
   `docs/HMXPDF_PHASE7_ENGINE_ARCHITECTURE_AUDIT.md`,
   `docs/DOCUMENT_ENGINE_ARCHITECTURE.md`.
-- **Office Engine installer diagnosis** (`bugfix/office-engine-install-memory-diagnostic`):
+- **Office Engine installer fix** (`bugfix/office-engine-install-memory-diagnostic`):
   replaces the misleading universal heap ceiling with per-ABI budgets verified against both
   pinned XZ archives, streams and bounds tar extraction, reports actionable resource/archive
   errors, and keeps a working engine active until a new install commits. See
