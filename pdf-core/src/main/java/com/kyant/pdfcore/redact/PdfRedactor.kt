@@ -171,7 +171,13 @@ object PdfRedactor {
                             )
                         )
                     }
-                    images += removeImagesInBoxes(doc, page, userRects, dryRun = false)
+                    val removedImages = removeImagesInBoxes(doc, page, userRects, dryRun = false)
+                        ?: return PdfRedactionOutput(
+                            result = PdfRedactionResult(
+                                error = "The image content stream of page ${pageIndex + 1} could not be parsed safely. Nothing was saved."
+                            )
+                        )
+                    images += removedImages
                 }
                 if (options.removeAnnotations) {
                     annotations += removeAnnotationsInBoxes(doc, page, userRects)
@@ -236,8 +242,10 @@ object PdfRedactor {
         page: PDPage,
         rects: List<UserRect>,
         dryRun: Boolean
-    ): Int {
-        val tokens = runCatching { parseTokens(page) }.getOrNull() ?: return 0
+    ): Int? {
+        // A parse failure is not evidence that the selected region contains no image. Propagate
+        // uncertainty so both the rewrite path and post-save verifier fail closed.
+        val tokens = runCatching { parseTokens(page) }.getOrNull() ?: return null
         val stack = ArrayDeque<Matrix>()
         var ctm = Matrix()
         val remove = HashSet<Int>()
@@ -540,7 +548,9 @@ object PdfRedactor {
                     if (formImageOverlaps(page, rects)) {
                         return "an image inside a form still overlaps the redacted area on page ${pageIndex + 1}."
                     }
-                    if (removeImagesInBoxes(doc, page, rects, dryRun = true) > 0) {
+                    val overlappingImages = removeImagesInBoxes(doc, page, rects, dryRun = true)
+                        ?: return "the image content stream could not be checked on page ${pageIndex + 1}."
+                    if (overlappingImages > 0) {
                         return "an image still overlaps the redacted area on page ${pageIndex + 1}."
                     }
                 }
