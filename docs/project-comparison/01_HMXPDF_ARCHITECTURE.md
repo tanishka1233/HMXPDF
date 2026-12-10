@@ -82,6 +82,14 @@ Gradle modules (`settings.gradle.kts`): `:backdrop`, `:pdf-core`, `:ocr-core`, `
 
 `app` has ~83k Kotlin LOC (main + tests), `pdf-core` ~4k, `backdrop` ~2.5k, `ocr-core` ~0.1k.
 
+Within `ui/screen` and `preview`, the three largest screens are split by responsibility while
+staying in their original package: Home (`HomeHero.kt`, `HomeLaunchpad.kt`, `HomeRecentsMenu.kt`,
+`HomeRecentRow.kt`, `HomeStyle.kt`, `HomeFormatters.kt`), Settings (`SettingsComponents.kt`,
+`SettingsGlassTuning.kt`, `SettingsCredits.kt`) and Quick Preview (`PreviewPageList.kt`,
+`PreviewHeader.kt`, `PreviewChrome.kt`, `PreviewBodies.kt`, `PreviewVisuals.kt`). These are source
+moves, not a new layer: the screen files still own state, navigation and composition. See
+`docs/HMXPDF_PHASE5_IMPLEMENTATION_REPORT.md`.
+
 ## 5. Navigation and screens
 
 `ui/navigation/DocsNavGraph.kt` declares a single navigation graph with routes for:

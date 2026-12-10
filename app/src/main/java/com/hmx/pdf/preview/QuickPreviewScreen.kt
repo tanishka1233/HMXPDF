@@ -18,16 +18,9 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,29 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FolderOff
-import androidx.compose.material.icons.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Photo
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.TextSnippet
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +43,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,30 +51,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.hmx.pdf.R
 import com.hmx.pdf.ui.theme.LiquidGlassColors
-import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.emptyBackdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -449,131 +404,6 @@ fun QuickPreviewScreen(
 }
 
 /**
- * The scrollable document plane. Pages reserve their natural aspect ratio from [PreviewState.Ready.pageSizes]
- * before their raster arrives, so the list never jumps and a 68-page PDF can be scrolled at once while
- * only the visible pages and one neighbour on each side keep bitmaps.
- *
- * At fit scale the `LazyColumn` owns vertical scrolling exactly as before. Once zoomed in, list
- * scrolling is handed to the gesture layer so a one-finger drag can pan both axes: the vertical part
- * scrolls the page list and any remainder pans the transform, while the horizontal part pans freely.
- * Multi-touch pinches and pans both axes with the focal point preserved.
- */
-@Composable
-private fun PagedPreviewBody(
-    state: PreviewState.Ready,
-    listState: LazyListState,
-    transform: PageTransform,
-    renderWidthPx: Int,
-    onRenderPage: (Int, Int) -> Unit,
-    onViewportChanged: (Int, Int, Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val count = (state.pageCount ?: 0).coerceAtLeast(0)
-    val zoomed = transform.isZoomed
-    // Zooming in transforms the whole plane exactly as before. Zooming out instead shrinks each
-    // laid-out page, so the LazyColumn composes more pages into the same viewport; this is a real
-    // scale change, not a stretched bitmap or a lower-resolution render.
-    val pageWidthFraction = transform.layoutScale
-
-    LaunchedEffect(state.name, state.kind, count, renderWidthPx) {
-        if (count > 0) onRenderPage(0, renderWidthPx)
-    }
-    LaunchedEffect(listState, count, renderWidthPx) {
-        snapshotFlow {
-            val info = listState.layoutInfo
-            val first = info.visibleItemsInfo.firstOrNull()?.index
-            val last = info.visibleItemsInfo.lastOrNull()?.index
-            if (first == null || last == null) null else first to last
-        }
-            .distinctUntilChanged()
-            .collect { range ->
-                if (range != null) onViewportChanged(range.first, range.second, renderWidthPx)
-            }
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = modifier.fillMaxSize()
-            .graphicsLayer {
-                if (zoomed) {
-                    scaleX = transform.scale
-                    scaleY = transform.scale
-                    translationX = transform.offsetX
-                    translationY = transform.offsetY
-                }
-            },
-        contentPadding = PaddingValues(
-            start = 10.dp,
-            top = PreviewLayout.HEADER_HEIGHT_DP.dp,
-            end = 10.dp,
-            // Symmetric top/bottom insets for a single page centre it in the card, which also makes
-            // the transform's vertical pan bound exact. Multi-page documents keep the smaller
-            // reserve so the last page can scroll clear of the floating pill.
-            bottom = if (count == 1) {
-                PreviewLayout.HEADER_HEIGHT_DP.dp
-            } else {
-                PreviewLayout.VIEWPORT_BOTTOM_RESERVE_DP.dp
-            }
-        ),
-        // A single page is centred in the space between header and reserve, so its own layout
-        // height is also the correct pan bound. Multiple pages keep the truthful document flow.
-        verticalArrangement = if (count == 1) {
-            Arrangement.Center
-        } else {
-            Arrangement.spacedBy(10.dp * pageWidthFraction)
-        },
-        userScrollEnabled = !zoomed
-    ) {
-        items(count) { index ->
-            PreviewPage(
-                state = state,
-                index = index,
-                renderWidthPx = renderWidthPx,
-                widthFraction = pageWidthFraction,
-                onRenderPage = onRenderPage
-            )
-        }
-    }
-}
-
-@Composable
-private fun PreviewPage(
-    state: PreviewState.Ready,
-    index: Int,
-    renderWidthPx: Int,
-    widthFraction: Float,
-    onRenderPage: (Int, Int) -> Unit
-) {
-    val size = state.pageSizes.getOrNull(index)
-    val aspect = size?.aspect ?: (1f / 1.414f)
-    val bitmap = state.pageBitmaps[index]?.takeIf { !it.isRecycled }
-    val pageShape = RoundedCornerShape(10.dp)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.fillMaxWidth(widthFraction)
-                .aspectRatio(aspect)
-                .clip(pageShape)
-                .background(Color.White)
-                // A hairline, not a border box: it separates the page from the glass surface
-                // without touching the rendered pixels inside the page.
-                .border(1.dp, Color.Black.copy(alpha = 0.06f), pageShape)
-        ) {
-            if (bitmap != null) {
-                val image = remember(bitmap) { bitmap.asImageBitmap() }
-                Image(
-                    image,
-                    contentDescription = state.name,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
-            } else {
-                LaunchedEffect(index, renderWidthPx) { onRenderPage(index, renderWidthPx) }
-            }
-        }
-    }
-}
-
-/**
  * One gesture system for the whole zoom range.
  *
  * - At fit (scale ≤ 1) this detector stays out of the way: the `LazyColumn` keeps its normal
@@ -637,283 +467,4 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewT
             }
         } while (event.changes.any { it.pressed })
     }
-}
-
-@Composable
-private fun Header(
-    state: PreviewState,
-    isDark: Boolean,
-    glass: PreviewGlassState,
-    backdrop: Backdrop,
-    closeLabel: String,
-    moreLabel: String,
-    menuOpen: Boolean,
-    onMenuOpenChange: (Boolean) -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-    onClose: () -> Unit
-) {
-    val glyph = glyphFor(state)
-    val typeLabel = typeLabelFor(state)
-    val sizeLabel = formatPreviewSize(state.sizeBytes)
-    Column(
-        Modifier.fillMaxWidth()
-            .height(PreviewLayout.HEADER_HEIGHT_DP.dp)
-            .previewGlass(backdrop, glass, RoundedCornerShape(topStart = PreviewLayout.CARD_CORNER_DP.dp, topEnd = PreviewLayout.CARD_CORNER_DP.dp), blur = 12.dp, bottomEdge = false)
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(onDragEnd = onDragEnd, onDragCancel = onDragEnd) { change, amount ->
-                    change.consume()
-                    onDrag(amount)
-                }
-            }
-    ) {
-        Box(Modifier.fillMaxWidth().height(17.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(38.dp).height(5.dp).clip(CircleShape).background(glass.inkFaint))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TypeGlyph(glyph.icon, glyph.color, isDark)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                BasicText(state.name ?: stringResource(R.string.quick_preview_loading), style = TextStyle(glass.ink, 16.sp, FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(3.dp))
-                BasicText(metaLine(state, typeLabel, sizeLabel), style = TextStyle(glass.inkSoft, 12.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(6.dp))
-            if (state is PreviewState.Ready) {
-                PreviewGlassButton(Icons.Rounded.MoreVert, moreLabel, { onMenuOpenChange(!menuOpen) }, backdrop, glass, size = 40.dp)
-                Spacer(Modifier.width(4.dp))
-            }
-            PreviewGlassButton(Icons.Rounded.Close, closeLabel, onClose, backdrop, glass, size = 40.dp)
-        }
-    }
-}
-
-@Composable
-private fun PreviewMenu(
-    backdrop: Backdrop,
-    glass: PreviewGlassState,
-    modifier: Modifier = Modifier,
-    onShare: () -> Unit,
-    onSave: () -> Unit,
-    onOpenWith: () -> Unit
-) {
-    val menuShape = RoundedCornerShape(20.dp)
-    Column(
-        modifier.width(PreviewLayout.MENU_WIDTH_DP.dp)
-            .previewGlass(backdrop, glass, menuShape, blur = 16.dp, refractionHeight = 14.dp, refractionAmount = 20.dp)
-            .clip(menuShape)
-            .padding(vertical = 6.dp)
-    ) {
-        MenuRow(Icons.Rounded.Share, stringResource(R.string.quick_preview_share), glass.ink, onShare)
-        MenuRow(Icons.Rounded.Download, stringResource(R.string.quick_preview_save_downloads), glass.ink, onSave)
-        MenuRow(Icons.Rounded.OpenInNew, stringResource(R.string.quick_preview_open_with), glass.ink, onOpenWith)
-    }
-}
-
-/**
- * The single Open action: a liquid-glass capsule floating over the page near the bottom. It is not
- * a footer band, so document content stays visible through and around it. Position and click path
- * are unchanged; only the surface moved from a flat accent fill to the shared glass stack.
- */
-@Composable
-private fun FloatingOpenAction(
-    backdrop: Backdrop,
-    glass: PreviewGlassState,
-    accent: Color,
-    onOpen: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    PreviewOpenButton(
-        onClick = onOpen,
-        label = stringResource(R.string.quick_preview_open),
-        accent = accent,
-        backdrop = backdrop,
-        glass = glass,
-        modifier = modifier
-            .height(PreviewLayout.FLOATING_ACTION_HEIGHT_DP.dp)
-            .widthIn(min = 132.dp),
-        icon = Icons.Rounded.OpenInNew
-    )
-}
-
-@Composable
-private fun MenuRow(icon: ImageVector, text: String, ink: Color, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Icon(icon, null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
-        BasicText(text, style = TextStyle(ink, 14.sp, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun LoadingBody(sub: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-        CircularProgressIndicator(Modifier.size(30.dp), color = LiquidGlassColors.Blue, strokeWidth = 3.dp)
-        BasicText(stringResource(R.string.quick_preview_loading), style = TextStyle(sub, 13.sp, FontWeight.Medium))
-    }
-}
-
-@Composable
-private fun TextBody(text: String, truncated: Boolean, isDark: Boolean, ink: Color, sub: Color) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxSize().clip(shape).background(if (isDark) Color(0xFF0E0E10) else Color.White)
-            .border(1.dp, Color.Black.copy(if (isDark) 0f else 0.08f), shape)
-            .verticalScroll(rememberScrollState()).padding(16.dp)
-    ) {
-        BasicText(text, style = TextStyle(color = ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace))
-        if (truncated) {
-            Spacer(Modifier.height(14.dp))
-            BasicText(stringResource(R.string.quick_preview_text_truncated), style = TextStyle(sub, 11.sp, FontWeight.Medium))
-        }
-    }
-}
-
-@Composable
-private fun ProblemBody(kind: PreviewFailureKind, ink: Color, sub: Color) {
-    val icon = when (kind) {
-        PreviewFailureKind.PASSWORD -> Icons.Rounded.Lock
-        PreviewFailureKind.ACCESS -> Icons.Rounded.FolderOff
-        PreviewFailureKind.TOO_LARGE -> Icons.Rounded.Memory
-        PreviewFailureKind.UNSUPPORTED -> Icons.Rounded.VisibilityOff
-        PreviewFailureKind.CORRUPT, PreviewFailureKind.OTHER -> Icons.Rounded.ErrorOutline
-    }
-    val title = when (kind) {
-        PreviewFailureKind.PASSWORD -> stringResource(R.string.quick_preview_password_title)
-        PreviewFailureKind.ACCESS -> stringResource(R.string.quick_preview_access_title)
-        PreviewFailureKind.TOO_LARGE -> stringResource(R.string.quick_preview_too_large_title)
-        PreviewFailureKind.UNSUPPORTED -> stringResource(R.string.quick_preview_unsupported_title)
-        PreviewFailureKind.CORRUPT -> stringResource(R.string.quick_preview_corrupt_title)
-        PreviewFailureKind.OTHER -> stringResource(R.string.quick_preview_error_title)
-    }
-    val body = when (kind) {
-        PreviewFailureKind.PASSWORD -> stringResource(R.string.quick_preview_password_body)
-        PreviewFailureKind.ACCESS -> stringResource(R.string.quick_preview_access_body)
-        PreviewFailureKind.TOO_LARGE -> stringResource(R.string.quick_preview_too_large_body)
-        PreviewFailureKind.UNSUPPORTED -> stringResource(R.string.quick_preview_unsupported_body)
-        PreviewFailureKind.CORRUPT -> stringResource(R.string.quick_preview_corrupt_body)
-        PreviewFailureKind.OTHER -> stringResource(R.string.quick_preview_error_body)
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, null, tint = sub, modifier = Modifier.size(38.dp))
-        BasicText(title, style = TextStyle(ink, 16.sp, FontWeight.SemiBold, textAlign = TextAlign.Center))
-        BasicText(body, style = TextStyle(sub, 13.sp, textAlign = TextAlign.Center))
-    }
-}
-
-@Composable
-private fun TypeGlyph(icon: ImageVector, color: Color, isDark: Boolean) {
-    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = if (isDark) 0.22f else 0.12f)), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(22.dp))
-    }
-}
-
-private data class Glyph(val icon: ImageVector, val color: Color)
-
-private fun glyphFor(state: PreviewState): Glyph = when (state) {
-    is PreviewState.Ready -> when (state.kind) {
-        PreviewKind.PDF -> Glyph(Icons.Rounded.PictureAsPdf, LiquidGlassColors.Red)
-        PreviewKind.IMAGE -> Glyph(Icons.Rounded.Photo, LiquidGlassColors.Purple)
-        PreviewKind.TEXT -> Glyph(Icons.Rounded.TextSnippet, LiquidGlassColors.Teal)
-        PreviewKind.OFFICE -> Glyph(Icons.Rounded.Description, LiquidGlassColors.Blue)
-        PreviewKind.UNSUPPORTED -> Glyph(Icons.Rounded.InsertDriveFile, LiquidGlassColors.Orange)
-    }
-    is PreviewState.Problem -> when (state.kind) {
-        PreviewFailureKind.PASSWORD -> Glyph(Icons.Rounded.Lock, LiquidGlassColors.Orange)
-        PreviewFailureKind.ACCESS -> Glyph(Icons.Rounded.FolderOff, LiquidGlassColors.Orange)
-        PreviewFailureKind.TOO_LARGE -> Glyph(Icons.Rounded.Memory, LiquidGlassColors.Purple)
-        PreviewFailureKind.UNSUPPORTED -> Glyph(Icons.Rounded.VisibilityOff, LiquidGlassColors.Orange)
-        PreviewFailureKind.CORRUPT, PreviewFailureKind.OTHER -> Glyph(Icons.Rounded.ErrorOutline, LiquidGlassColors.Red)
-    }
-    is PreviewState.Loading -> Glyph(Icons.Rounded.Description, LiquidGlassColors.Blue)
-}
-
-@Composable
-private fun typeLabelFor(state: PreviewState): String = when (state) {
-    is PreviewState.Ready -> when (state.kind) {
-        PreviewKind.PDF -> stringResource(R.string.quick_preview_type_pdf)
-        PreviewKind.IMAGE -> stringResource(R.string.quick_preview_type_image)
-        PreviewKind.TEXT -> stringResource(R.string.quick_preview_type_text)
-        PreviewKind.OFFICE, PreviewKind.UNSUPPORTED -> stringResource(R.string.quick_preview_type_document)
-    }
-    is PreviewState.Problem -> stringResource(R.string.quick_preview_type_document)
-    is PreviewState.Loading -> stringResource(R.string.quick_preview_loading)
-}
-
-@Composable
-private fun metaLine(state: PreviewState, typeLabel: String, sizeLabel: String?): String {
-    val parts = ArrayList<String>(3)
-    parts += typeLabel
-    if (state is PreviewState.Ready) {
-        state.pageCount?.takeIf { it > 0 }?.let { parts += stringResource(R.string.quick_preview_pages, it) }
-        if (state.kind == PreviewKind.IMAGE && state.imageWidth > 0 && state.imageHeight > 0) parts += "${state.imageWidth} × ${state.imageHeight}"
-    }
-    parts += sizeLabel ?: stringResource(R.string.quick_preview_size_unknown)
-    return parts.joinToString(" • ")
-}
-
-/** A downsampled bitmap read for adaptive tint; tiny and bounded even for a maximum-size image. */
-private object BitmapLuminance {
-    fun sample(bitmap: android.graphics.Bitmap): Float = runCatching {
-        val w = 12
-        val h = 16
-        val scaled = android.graphics.Bitmap.createScaledBitmap(bitmap, w, h, true)
-        val pixels = IntArray(w * h)
-        scaled.getPixels(pixels, 0, w, 0, 0, w, h)
-        if (scaled !== bitmap) scaled.recycle()
-        PreviewGlassTint.luminanceOf(pixels)
-    }.getOrDefault(0.5f)
-
-    /**
-     * Samples the pixels actually visible beneath the fixed header/footer after the current zoom
-     * and pan. Points outside the fitted page use the page's paper fallback, matching what the
-     * backdrop layer really contains there. A tiny grid is enough for the ink/wash decision.
-     */
-    fun sampleUnderBands(
-        bitmap: android.graphics.Bitmap,
-        transform: PageTransform,
-        viewportWidth: Float,
-        viewportHeight: Float,
-        fittedWidth: Float,
-        fittedHeight: Float,
-        headerHeight: Float,
-        footerHeight: Float,
-        fallback: Float
-    ): Float = runCatching {
-        val pixels = IntArray(40)
-        val cx = viewportWidth / 2f
-        val cy = viewportHeight / 2f
-        var index = 0
-        for (row in 0 until 2) {
-            val top = if (row == 0) 0f else viewportHeight - footerHeight
-            val bandHeight = if (row == 0) headerHeight else footerHeight
-            for (yStep in 0 until 4) {
-                for (xStep in 0 until 5) {
-                    val x = viewportWidth * (xStep + 0.5f) / 5f
-                    val y = top + bandHeight * (yStep + 0.5f) / 4f
-                    val contentX = (x - cx - transform.offsetX) / transform.scale + fittedWidth / 2f
-                    val contentY = (y - cy - transform.offsetY) / transform.scale + fittedHeight / 2f
-                    val inside = contentX >= 0f && contentX < fittedWidth &&
-                        contentY >= 0f && contentY < fittedHeight
-                    pixels[index++] = if (inside) {
-                        val bx = (contentX / fittedWidth * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
-                        val by = (contentY / fittedHeight * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
-                        bitmap.getPixel(bx, by)
-                    } else {
-                        val channel = (fallback * 255f).toInt().coerceIn(0, 255)
-                        (0xFF shl 24) or (channel shl 16) or (channel shl 8) or channel
-                    }
-                }
-            }
-        }
-        PreviewGlassTint.luminanceOf(pixels)
-    }.getOrDefault(fallback)
 }
