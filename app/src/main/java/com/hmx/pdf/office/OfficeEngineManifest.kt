@@ -24,20 +24,37 @@ object OfficeEngineManifest {
     /** Rough install footprint, for the "Not installed" row. */
     const val APPROX_DOWNLOAD_BYTES = 47_521_152L
 
-    data class Bundle(val abi: String, val url: String, val sizeBytes: Long, val sha256: String)
+    data class Bundle(
+        val abi: String,
+        val url: String,
+        val sizeBytes: Long,
+        val sha256: String,
+        /** XZ Utils `xz --list --verbose --verbose` memory requirement for the pinned stream. */
+        val xzMemoryBytes: Long,
+        /** Full decoded tar size, including headers and padding, from the pinned archive. */
+        val expandedTarBytes: Long,
+        /** Sum of regular file sizes in the pinned tar. */
+        val extractedFileBytes: Long
+    )
 
     val bundles: List<Bundle> = listOf(
         Bundle(
             abi = "arm64-v8a",
             url = "https://github.com/vasuki-re/LibreOffice-Lite/releases/download/v2.0/LibreOffice-arm64.tar.xz",
             sizeBytes = 47_521_152L,
-            sha256 = "6665ad47db41d116248c40e6fc608a3425b9eb4a304f5ad5e5d5c80dbea61e30"
+            sha256 = "6665ad47db41d116248c40e6fc608a3425b9eb4a304f5ad5e5d5c80dbea61e30",
+            xzMemoryBytes = 257L * 1024 * 1024,
+            expandedTarBytes = 238_840_832L,
+            extractedFileBytes = 237_430_557L
         ),
         Bundle(
             abi = "armeabi-v7a",
             url = "https://github.com/vasuki-re/LibreOffice-Lite/releases/download/v2.0/LibreOffice-arm.tar.xz",
             sizeBytes = 46_666_612L,
-            sha256 = "7546e244f66c8c1b5a5a4ede7cb26c8f7e767879bbf3b39d405a5d8fa148b045"
+            sha256 = "7546e244f66c8c1b5a5a4ede7cb26c8f7e767879bbf3b39d405a5d8fa148b045",
+            xzMemoryBytes = 193L * 1024 * 1024,
+            expandedTarBytes = 180_452_352L,
+            extractedFileBytes = 179_042_213L
         )
     )
 

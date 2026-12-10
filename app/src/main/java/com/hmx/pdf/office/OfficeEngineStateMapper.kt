@@ -24,25 +24,14 @@ enum class OfficeEngineConnectivity { UNKNOWN, NONE, UNVALIDATED, VALIDATED }
  */
 object OfficeEngineStateMapper {
 
-    /**
-     * Disk space the install needs beyond the remaining download: the uncompressed engine
-     * tree (staging) is written while the compressed archive is still on disk. The true
-     * extracted size is not pinned in [OfficeEngineManifest]; LibreOffice's tree is on the
-     * order of 150 MB, so this is a conservative cap for tree + slack.
-     * ponytail: measure the extracted size of a completed install and shrink this constant
-     * when a real number is known.
-     */
-    const val EXTRACTION_WORKING_BYTES = 256L * 1024 * 1024
-
-    /**
-     * Free bytes needed to finish the install: whatever is left to download of the archive
-     * plus the extraction working set, plus files that must coexist (a previously installed
-     * engine stays until [OfficeEngineStore.commit] swaps atomically). Pure function; tests
-     * cover the arithmetic, the free-space comparison happens at the call site against
-     * `StatFs.freeBytes`.
-     */
-    fun requiredFreeBytes(archiveBytes: Long, alreadyHaveBytes: Long, existingEngineBytes: Long): Long =
-        (archiveBytes - alreadyHaveBytes).coerceAtLeast(0L) + EXTRACTION_WORKING_BYTES + existingEngineBytes
+    /** Storage budget uses measured expanded regular-file bytes plus bounded filesystem slack. */
+    fun requiredFreeBytes(
+        bundle: OfficeEngineManifest.Bundle,
+        alreadyHaveBytes: Long
+    ): Long = OfficeEngineResourcePolicy.requiredStorageBytes(
+        bundle,
+        alreadyDownloadedBytes = alreadyHaveBytes
+    )
 
     fun map(
         state: WorkInfo.State?,
@@ -52,6 +41,7 @@ object OfficeEngineStateMapper {
         insufficientStorageBytes: Long?,
         startedHere: Boolean,
         installedState: OfficeEngineState,
+        interruptedMessage: String = "Installation was interrupted. Retry to resume; the existing engine is kept.",
     ): OfficeEngineState = when (state) {
         WorkInfo.State.RUNNING -> when (progress?.getString(OfficeEngineDownloadWorker.KEY_PHASE)) {
             OfficeEngineDownloadWorker.PHASE_INSTALL -> OfficeEngineState.Installing
@@ -87,7 +77,13 @@ object OfficeEngineStateMapper {
             installedState
         }
 
-        // SUCCEEDED, CANCELLED, or no row yet: report the actual install state on disk.
+        WorkInfo.State.CANCELLED -> if (startedHere) {
+            OfficeEngineState.Failed(interruptedMessage)
+        } else {
+            installedState
+        }
+
+        // SUCCEEDED or no row yet: report the actual install state on disk.
         else -> installedState
     }
 }

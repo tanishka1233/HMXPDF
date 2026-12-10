@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.app.ActivityManager
 import android.os.Build
+import android.os.StatFs
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
@@ -49,9 +52,7 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
         private const val CHANNEL_ID = "office_engine"
         private const val NOTIFICATION_ID = 0x0FF1CE
         private const val BUFFER = 1 shl 16
-
-        /** xz dictionary of these bundles is 256 MiB; decoding needs about that much heap. */
-        private const val XZ_MEMORY_LIMIT_KIB = 300 * 1024
+        private const val TAG = "OfficeEngineInstall"
     }
 
     private val notificationManager =
@@ -59,28 +60,45 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val bundle = OfficeEngineManifest.bundleForDevice()
-            ?: return@withContext Result.failure(workDataOf(KEY_ERROR to "This device is not supported"))
+            ?: return@withContext failed(R.string.office_engine_error_unsupported_architecture)
+        var phase = PHASE_DOWNLOAD
         try {
             setForeground(foregroundInfo(0, bundle.sizeBytes, indeterminate = true, installing = false))
+            checkInstallResources(
+                bundle,
+                alreadyDownloadedBytes = File(
+                    OfficeEngineStore.downloadDir(applicationContext),
+                    "${bundle.sha256}.part"
+                ).length().coerceAtMost(bundle.sizeBytes)
+            )
             val archive = download(bundle)
+            phase = PHASE_INSTALL
             setProgress(workDataOf(KEY_PHASE to PHASE_INSTALL))
             setForeground(foregroundInfo(0, 0, indeterminate = true, installing = true))
-            install(archive, bundle.abi)
+            install(archive, bundle)
             archive.delete()
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
+            cleanupStaging()
+            Log.i(TAG, "install_interrupted abi=${bundle.abi}")
             throw e
         } catch (e: OutOfMemoryError) {
-            OfficeEngineStore.stagingDir(applicationContext).deleteRecursively()
-            Result.failure(workDataOf(KEY_ERROR to "Not enough memory to unpack the engine on this device"))
+            cleanupStaging()
+            Log.e(TAG, "install_oom phase=$phase abi=${bundle.abi}", e)
+            failed(R.string.office_engine_error_runtime_memory)
         } catch (e: Exception) {
-            OfficeEngineStore.stagingDir(applicationContext).deleteRecursively()
-            val raw = e.message ?: e.javaClass.simpleName
-            // A disk full symptom deep inside the extract must not read like a network bug.
-            val message = if (raw.contains("ENOSPC", true) || raw.contains("No space left", true)) {
-                "Not enough free storage to install the engine"
-            } else raw
-            Result.failure(workDataOf(KEY_ERROR to message))
+            cleanupStaging()
+            val raw = e.message.orEmpty()
+            val message = when {
+                e is OfficeEngineInstallResourceException -> e.messageRes
+                e is ArchiveVerificationFailure -> R.string.office_engine_error_archive_verification
+                raw.contains("ENOSPC", true) || raw.contains("No space left", true) ->
+                    R.string.office_engine_error_storage
+                phase == PHASE_DOWNLOAD -> R.string.office_engine_error_download
+                else -> R.string.office_engine_error_extraction
+            }
+            Log.e(TAG, "install_failed abi=${bundle.abi} category=$message type=${e.javaClass.simpleName}", e)
+            failed(message)
         }
     }
 
@@ -146,36 +164,112 @@ class OfficeEngineDownloadWorker(context: Context, params: WorkerParameters) : C
         setProgress(workDataOf(KEY_PHASE to PHASE_VERIFY))
 
         val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        if (have != bundle.sizeBytes || sha != bundle.sha256) {
+        if (!OfficeEngineArchiveVerifier.matches(have, sha, bundle)) {
             part.delete()
-            throw IOException("Download verification failed (checksum mismatch)")
+            throw ArchiveVerificationFailure()
         }
         return part
     }
 
-    private suspend fun install(archive: File, abi: String) {
+    private suspend fun install(archive: File, bundle: OfficeEngineManifest.Bundle) {
         val context = applicationContext
-        if (Runtime.getRuntime().maxMemory() < 290L * 1024 * 1024) {
-            throw IOException("Not enough memory to unpack the engine on this device")
-        }
+        checkInstallResources(bundle, alreadyDownloadedBytes = bundle.sizeBytes)
         val staging = OfficeEngineStore.resetStaging(context)
         val job = coroutineContext
-        val files = XZInputStream(BufferedInputStream(archive.inputStream(), BUFFER), XZ_MEMORY_LIMIT_KIB).use { xz ->
-            EngineArchiveLayout.extractTar(xz, staging, abi) { !job.isActive }
+        var committed = false
+        try {
+            val memoryLimitKiB = (bundle.xzMemoryBytes / 1024L).toInt()
+            val files = XZInputStream(
+                BufferedInputStream(archive.inputStream(), BUFFER),
+                memoryLimitKiB
+            ).use { xz ->
+                EngineArchiveLayout.extractTar(
+                    xz,
+                    staging,
+                    bundle.abi,
+                    maxExpandedBytes = bundle.expandedTarBytes,
+                    maxExtractedBytes = bundle.extractedFileBytes,
+                    isCancelled = { !job.isActive }
+                )
+            }
+            if (files == 0) throw IOException("Engine archive is empty")
+            OfficeEngineClient.stopEngineProcess(context)
+            OfficeEngineStore.commit(context, staging, bundle.abi)
+            committed = true
+            OfficeEngineClient.clearCache(context)
+        } finally {
+            // Keep resumable download data, but never leave an incomplete extraction behind.
+            if (!committed) cleanupStaging()
         }
-        if (files == 0) throw IOException("Engine archive is empty")
-        OfficeEngineClient.stopEngineProcess(context)
-        OfficeEngineStore.commit(context, staging, abi)
-        OfficeEngineClient.clearCache(context)
     }
 
-    private fun hashInto(digest: MessageDigest, input: java.io.InputStream) {
-        val buf = ByteArray(BUFFER)
-        while (true) {
-            val n = input.read(buf)
-            if (n < 0) break
-            digest.update(buf, 0, n)
+    private fun checkInstallResources(
+        bundle: OfficeEngineManifest.Bundle,
+        alreadyDownloadedBytes: Long
+    ) {
+        val runtime = Runtime.getRuntime()
+        val maxHeap = runtime.maxMemory()
+        val totalHeap = runtime.totalMemory()
+        val freeHeap = runtime.freeMemory()
+        val heapHeadroom = OfficeEngineResourcePolicy.heapHeadroomBytes(
+            maxMemory = maxHeap,
+            totalMemory = totalHeap,
+            freeMemory = freeHeap
+        )
+        val activityManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo()
+        activityManager?.getMemoryInfo(memoryInfo)
+        val availableRam = if (activityManager != null) memoryInfo.availMem else Long.MAX_VALUE
+        val storage = StatFs(OfficeEngineStore.root(applicationContext).apply { mkdirs() }.path).availableBytes
+        val storageRequired = OfficeEngineResourcePolicy.requiredStorageBytes(
+            bundle,
+            alreadyDownloadedBytes = alreadyDownloadedBytes
+        )
+        Log.i(
+            TAG,
+            "resource_check abi=${bundle.abi} archiveBytes=${bundle.sizeBytes} " +
+                "xzRequiredBytes=${bundle.xzMemoryBytes} maxHeapBytes=$maxHeap " +
+                "heapHeadroomBytes=$heapHeadroom availableRamBytes=$availableRam " +
+                "availableStorageBytes=$storage storageRequiredBytes=$storageRequired " +
+                "sdkInt=${Build.VERSION.SDK_INT} memoryClassMb=${activityManager?.memoryClass} " +
+                "largeMemoryClassMb=${activityManager?.largeMemoryClass}"
+        )
+        if (storage < storageRequired) throw IOException("No space left on device")
+        if (!OfficeEngineResourcePolicy.hasSufficientAvailableRam(bundle, availableRam)) {
+            throw OfficeEngineInstallResourceException(R.string.office_engine_error_available_ram)
         }
+        if (!OfficeEngineResourcePolicy.hasSufficientHeap(
+                bundle,
+                maxMemory = maxHeap,
+                totalMemory = totalHeap,
+                freeMemory = freeHeap
+            )
+        ) {
+            throw OfficeEngineInstallResourceException(R.string.office_engine_error_heap_limit)
+        }
+    }
+
+    private fun failed(messageRes: Int): Result =
+        Result.failure(workDataOf(KEY_ERROR to applicationContext.getString(messageRes)))
+
+    private fun cleanupStaging() {
+        val staging = OfficeEngineStore.stagingDir(applicationContext)
+        runCatching {
+            if (staging.exists() && !staging.deleteRecursively()) {
+                Log.w(TAG, "staging_cleanup_incomplete")
+            }
+        }.onFailure {
+            Log.w(TAG, "staging_cleanup_failed type=${it.javaClass.simpleName}")
+        }
+    }
+
+    private class OfficeEngineInstallResourceException(val messageRes: Int) :
+        IOException("Insufficient resource for verified XZ decoder")
+
+    private class ArchiveVerificationFailure : IOException("Pinned archive verification failed")
+
+    private fun hashInto(digest: MessageDigest, input: java.io.InputStream) {
+        OfficeEngineArchiveVerifier.update(digest, input)
     }
 
     private fun foregroundInfo(done: Long, total: Long, indeterminate: Boolean, installing: Boolean): ForegroundInfo {

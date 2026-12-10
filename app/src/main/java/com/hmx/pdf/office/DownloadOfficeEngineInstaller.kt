@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.hmx.pdf.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +70,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
             insufficientStorageBytes = if (pending) missingStorageBytes() else null,
             startedHere = startedHere,
             installedState = OfficeEngine.installedState(context),
+            interruptedMessage = context.getString(R.string.office_engine_error_interrupted),
         )
     }
 
@@ -96,9 +98,8 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     private fun missingStorageBytes(): Long? {
         val bundle = OfficeEngineManifest.bundleForDevice() ?: return null
         val required = OfficeEngineStateMapper.requiredFreeBytes(
-            archiveBytes = bundle.sizeBytes,
+            bundle = bundle,
             alreadyHaveBytes = partBytes(bundle),
-            existingEngineBytes = existingEngineBytes(),
         )
         return required.takeIf { it > freeBytes() }
     }
@@ -113,22 +114,7 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
     /** Resumable `<sha256>.part` bytes of this bundle, if any (the worker resumes them). */
     private fun partBytes(bundle: OfficeEngineManifest.Bundle): Long {
         val part = File(OfficeEngineStore.downloadDir(context), "${bundle.sha256}.part")
-        return if (part.isFile) part.length() else 0L
-    }
-
-    /**
-     * Engine files that must coexist with the new install (a previously installed engine is
-     * kept until commit swaps atomically). Excludes resumable parts (counted separately via
-     * [partBytes]) and the stale staging tree, which the next attempt wipes before extract.
-     */
-    private fun existingEngineBytes(): Long {
-        val root = OfficeEngineStore.root(context)
-        if (!root.exists()) return 0L
-        val downloadPath = OfficeEngineStore.downloadDir(context).path
-        val stagingPath = OfficeEngineStore.stagingDir(context).path
-        return root.walkBottomUp()
-            .filter { it.isFile && !it.path.startsWith(downloadPath) && !it.path.startsWith(stagingPath) }
-            .sumOf { it.length() }
+        return if (part.isFile) part.length().takeIf { it in 1L..bundle.sizeBytes } ?: 0L else 0L
     }
 
     override fun install() {
@@ -139,9 +125,8 @@ class DownloadOfficeEngineInstaller(private val context: Context) : OfficeEngine
         scope.launch {
             val bundle = OfficeEngineManifest.bundleForDevice() ?: return@launch
             val required = OfficeEngineStateMapper.requiredFreeBytes(
-                archiveBytes = bundle.sizeBytes,
+                bundle = bundle,
                 alreadyHaveBytes = partBytes(bundle),
-                existingEngineBytes = existingEngineBytes(),
             )
             if (freeBytes() < required) {
                 storageBlock = required
