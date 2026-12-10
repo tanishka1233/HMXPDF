@@ -145,6 +145,29 @@ class PdfRedactorTest {
     }
 
     @Test
+    fun failsClosedWhenTextScanCannotParsePageContent() {
+        val doc = TestPdf.newDocument()
+        val page = doc.getPage(0)
+        val stream = com.tom_roush.pdfbox.pdmodel.common.PDStream(doc)
+        stream.createOutputStream(COSName.FLATE_DECODE).use {
+            it.write("q\n<".toByteArray(Charsets.ISO_8859_1))
+        }
+        page.setContents(stream)
+        val source = TestPdf.save(doc)
+        doc.close()
+
+        val output = PdfRedactor.redact(
+            source,
+            listOf(PdfRedactionArea(pageIndex = 0, left = 0.1f, top = 0.1f, right = 0.4f, bottom = 0.4f)),
+            PdfRedactionOptions(removeImages = false)
+        )
+
+        assertFalse(output.result.success)
+        assertNotNull(output.result.error)
+        assertNull(output.bytes)
+    }
+
+    @Test
     fun blackBoxIsDrawnOnlyInsideTheSelectedArea() {
         val doc = TestPdf.newDocument()
         TestPdf.drawText(doc, 0, 100f, 700f, 18f, "SECRET")

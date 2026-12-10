@@ -405,11 +405,11 @@ object PdfTextEditor {
             startPage = pageIndex + 1
             endPage = pageIndex + 1
         }
-        runCatching { recorder.getText(doc) }
+        if (runCatching { recorder.getText(doc) }.isFailure) return null
+        val tokens = runCatching { parseTokens(page) }.getOrNull() ?: return null
         val hit = recorder.glyphs.filter { glyphIntersects(it, boxes, dispW, dispH) }
         if (hit.isEmpty()) return 0
 
-        val tokens = runCatching { parseTokens(page) }.getOrNull() ?: return null
         val operatorIndex = tokens.indices.filter { tokens[it] is Operator }
         val unremovable = hit.count { !isRemovableGlyph(it, tokens, operatorIndex) }
         if (unremovable > 0) return unremovable
@@ -428,19 +428,20 @@ object PdfTextEditor {
         doc: PDDocument,
         pageIndex: Int,
         boxes: List<FloatArray>
-    ): Int {
+    ): Int? {
         if (boxes.isEmpty() || pageIndex !in 0 until doc.numberOfPages) return 0
         val page = doc.getPage(pageIndex)
-        val box = page.cropBox ?: page.mediaBox ?: return 0
+        val box = page.cropBox ?: page.mediaBox ?: return null
         val rotation = ((page.rotation % 360) + 360) % 360
         val dispW = if (rotation == 90 || rotation == 270) box.height else box.width
         val dispH = if (rotation == 90 || rotation == 270) box.width else box.height
-        if (dispW <= 0f || dispH <= 0f) return 0
+        if (dispW <= 0f || dispH <= 0f) return null
         val recorder = GlyphRecorder(collectGlyphs = true).apply {
             startPage = pageIndex + 1
             endPage = pageIndex + 1
         }
-        runCatching { recorder.getText(doc) }
+        if (runCatching { parseTokens(page) }.isFailure) return null
+        if (runCatching { recorder.getText(doc) }.isFailure) return null
         return recorder.glyphs.count { glyphIntersects(it, boxes, dispW, dispH) }
     }
 

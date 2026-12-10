@@ -144,6 +144,11 @@ object PdfRedactor {
                 }
 
                 val glyphsBefore = PdfTextEditor.countGlyphsInBoxes(doc, pageIndex, boxes)
+                    ?: return PdfRedactionOutput(
+                        result = PdfRedactionResult(
+                            error = "The text content stream of page ${pageIndex + 1} could not be scanned safely. Nothing was saved."
+                        )
+                    )
                 val removed = PdfTextEditor.removeTextInBoxes(doc, pageIndex, boxes)
                 if (removed == null) {
                     return PdfRedactionOutput(
@@ -543,6 +548,7 @@ object PdfRedactor {
                 }
                 val rects = pageAreas.mapNotNull { toUserRect(page, it) }
                 val glyphs = PdfTextEditor.countGlyphsInBoxes(doc, pageIndex, boxes)
+                    ?: return "the text content stream could not be checked on page ${pageIndex + 1}."
                 if (glyphs > 0) return "$glyphs character(s) are still extractable on page ${pageIndex + 1}."
                 if (options.removeImages) {
                     if (formImageOverlaps(page, rects)) {
