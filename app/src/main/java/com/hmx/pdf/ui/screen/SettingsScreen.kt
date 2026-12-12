@@ -3,6 +3,7 @@ package com.hmx.pdf.ui.screen
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -171,7 +172,7 @@ fun SettingsScreen(
             saveUri = uri
         }
     }
-    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             AppSettingsManager.setCustomWallpaper(context, uri.toString())
@@ -551,7 +552,7 @@ fun SettingsScreen(
                         ) {
                             ToolPrimaryButton(
                                 text = stringResource(R.string.settings_bg_gallery),
-                                onClick = { wallpaperPicker.launch(arrayOf("image/*")) },
+                                onClick = { wallpaperPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                 backdrop = backdrop,
                                 accent = LiquidGlassColors.Indigo,
                                 icon = Icons.Rounded.PhotoLibrary,
