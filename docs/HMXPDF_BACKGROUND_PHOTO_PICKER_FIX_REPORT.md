@@ -74,4 +74,9 @@ not changed; fixing it would expand the strict scope.
 
 ## CI
 
-- Android build workflow (this branch): <https://github.com/tanishka1233/HMXPDF/actions/runs/4859PLACEHOLDER>
+- Android build workflow (this branch): <https://github.com/tanishka1233/HMXPDF/actions/runs/48982550099>
+  — passed (JVM unit tests incl. `BackgroundPhotoPickerSourceTest`, lint, debug APK,
+  instrumentation APK compilation, release guard).
+- Cloud device tests workflow: <https://github.com/tanishka1233/HMXPDF/actions/runs/48982550037>
+  — APK build/configuration passed; device execution and aggregate report skipped (no GCP
+  credentials configured).
