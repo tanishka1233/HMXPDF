@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "repository": "tanishka1233/HMXPDF",
-  "generated_at_utc": "2027-01-01T13:43:48Z",
+  "generated_at_utc": "2027-01-02T12:19:45Z",
   "source": "GitHub REST API /repos/{repo}/releases (asset download_count)",
   "source_url": "https://api.github.com/repos/tanishka1233/HMXPDF/releases",
   "disclaimers": [
@@ -356,5 +356,5 @@
     "debug": "Debug",
     "none": "Not an APK"
   },
-  "snapshot_written": true
+  "snapshot_written": false
 }
